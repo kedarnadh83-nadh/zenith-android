@@ -307,8 +307,18 @@ class ZenithAgentEngine(private val context: Context) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 finalStatus = "Paused"
                 throw cancelled
-            } catch (_: Exception) {
-                finalStatus = "Retry"
+            } catch (error: Exception) {
+                finalStatus = when {
+                    error.message?.startsWith("AI key rejected") == true -> "AI key rejected"
+                    error.message?.startsWith("AI credits required") == true -> "AI credits required"
+                    error.message?.startsWith("AI access denied") == true -> "AI access denied"
+                    error.message?.startsWith("AI model or endpoint not found") == true -> "Check model/URL"
+                    error.message?.startsWith("AI rate limit") == true -> "AI rate limited"
+                    error.message?.startsWith("AI server error") == true -> "AI server error"
+                    error is java.net.SocketTimeoutException -> "AI timeout"
+                    error is java.net.UnknownHostException -> "AI network error"
+                    else -> "AI request failed"
+                }
                 resumeListening = true
             } finally {
                 mainHandler.post {
@@ -524,17 +534,50 @@ class ZenithAgentEngine(private val context: Context) {
             doOutput = true
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
         }
-        conn.outputStream.use { it.write(body.toString().toByteArray()) }
-        val raw = conn.inputStream.bufferedReader().readText()
-        val content = JSONObject(raw)
-            .getJSONArray("choices")
-            .getJSONObject(0)
-            .getJSONObject("message")
-            .getString("content")
-            .replace("```json", "")
-            .replace("```", "")
-            .trim()
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val responseCode = conn.responseCode
+            val responseStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
+            val raw = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (responseCode !in 200..299) {
+                val message = runCatching {
+                    JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty()
+                }.getOrDefault("")
+                val diagnostic = when (responseCode) {
+                    401 -> "AI key rejected (401)"
+                    402 -> "AI credits required (402)"
+                    403 -> "AI access denied (403)"
+                    404 -> "AI model or endpoint not found (404)"
+                    429 -> "AI rate limit (429)"
+                    in 500..599 -> "AI server error ($responseCode)"
+                    else -> "AI request failed ($responseCode)"
+                }
+                throw IllegalStateException(diagnostic + if (message.isNotBlank()) ": " + message.take(120) else "")
+            }
+            val content = JSONObject(raw)
+                .getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+                .getString("content")
+                .replace("```json", "")
+                .replace("```", "")
+                .trim()
+            val json = JSONObject(content)
+            when (json.optString("action")) {
+                "tap" -> AgentAction.Tap(json.optInt("id", -1))
+                "type" -> AgentAction.Type(json.optInt("id", -1), json.optString("text"))
+                "scroll" -> AgentAction.Scroll(json.optString("direction", "down"))
+                "open_app" -> AgentAction.OpenApp(json.optString("app"))
+                "back" -> AgentAction.Back
+                "home" -> AgentAction.Home
+                "done" -> AgentAction.Done(json.optString("summary", "Done"))
+                else -> null
+            }
+        } finally {
+            conn.disconnect()
+        }
         val json = JSONObject(content)
         when (json.optString("action")) {
             "tap" -> AgentAction.Tap(json.optInt("id", -1))
