@@ -45,6 +45,28 @@ object ZenithCommandInterpreter {
             }
         }
 
+        // Open only an explicit, supported Android settings page; never toggle a setting silently.
+        val settingsPhrase = normalizeCommand(command)
+        val requestedSettings = when {
+            settingsPhrase in setOf("settings", "open settings", "show settings", "go to settings",
+                "open system settings", "show system settings") -> "general"
+            else -> Regex("^(?:please )?(?:open|show|go to) (?:the )?(.+?) settings$")
+                .matchEntire(settingsPhrase)?.groupValues?.get(1)
+        }
+        val settingsSection = when (requestedSettings?.replace(" ", "")) {
+            "wifi", "wi fi", "wireless", "network", "networkwifi" -> "wifi"
+            "bluetooth" -> "bluetooth"
+            "display", "screen", "brightness" -> "display"
+            "sound", "audio", "volume" -> "sound"
+            "location" -> "location"
+            "apps", "applications" -> "apps"
+            "notifications", "notification" -> "notifications"
+            "security" -> "security"
+            "general" -> "general"
+            else -> null
+        }
+        if (settingsSection != null) return AgentAction.OpenSettings(settingsSection)
+
         // Preserve the user's original casing and punctuation for dictated text.
         extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
             return AgentAction.TypeFocused(it)
