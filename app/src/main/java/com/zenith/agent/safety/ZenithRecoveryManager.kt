@@ -1,5 +1,7 @@
 package com.zenith.agent.safety
 
+import com.zenith.agent.AgentAction
+
 /**
  * Bounded recovery policy for task execution.
  * Failed actions are remembered so a re-plan cannot immediately issue the
@@ -39,6 +41,22 @@ class ZenithRecoveryManager(
     fun onActionFailed(): Boolean {
         consecutiveActionFailures += 1
         return consecutiveActionFailures < 2
+    }
+
+    /**
+     * Only navigation/observation actions may trigger a fresh AI plan after
+     * execution succeeded but its result could not be verified. Input,
+     * submission, taps, scrolling and media controls may have side effects.
+     */
+    fun canReplanAfterUnverified(action: AgentAction): Boolean = when (action) {
+        is AgentAction.OpenApp,
+        is AgentAction.OpenUrl,
+        is AgentAction.OpenSettings,
+        is AgentAction.OpenSystemPanel,
+        AgentAction.ReadScreen,
+        AgentAction.TakeScreenshot,
+        is AgentAction.SpeakDeviceInfo -> true
+        else -> false
     }
 
     fun reset() {
