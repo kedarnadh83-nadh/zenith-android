@@ -47,7 +47,7 @@ object ZenithCommandInterpreter {
         // Route an explicit "search [installed app] for [query]" request as one local task.
         // Unknown app names stay with the AI planner instead of becoming a misleading web search.
         val appSearchMatch = Regex(
-            "^(?:please )?(?:search|find)\\s+(?:in|on)\\s+(.+?)\\s+for\\s+(.+)$|^(?:please )?(?:search|find)\\s+(.+?)\\s+for\\s+(.+)$",
+            "^(?:please )?(?:search|find)\\s+(?:in|on)\\s+(?!for\\s)(.+?)\\s+for\\s+(.+)$|^(?:please )?(?:search|find)\\s+(?!for\\s)(.+?)\\s+for\\s+(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(raw)
         if (appSearchMatch != null) {
