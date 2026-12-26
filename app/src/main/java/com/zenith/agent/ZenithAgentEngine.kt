@@ -638,7 +638,7 @@ class ZenithAgentEngine(private val context: Context) {
                     "For search/find/look-up goals: tap the visible search field if needed, type the exact query, " +
                     "then use submit to press the focused field's keyboard action (or tap a visible Search button). " +
                     "Do not say done until search results or the requested destination are visibly present. " +
-                    "Never type into password fields. Do not perform payments, purchases, sending, deletion, "
+                    "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
                     "or other irreversible actions. If the goal is complete, return done. " +
                     "Return JSON only: " +
                     "{\"action\":\"tap|type|scroll|open_app|back|home|submit|done\"," +
