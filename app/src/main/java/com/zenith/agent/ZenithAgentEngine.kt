@@ -378,12 +378,9 @@ class ZenithAgentEngine(private val context: Context) {
                         return@launch
                     }
 
-                    // Wait for Android and the target app to process the action,
-                    // then inspect the screen again before asking the AI for another step.
-                    delay(if (action is AgentAction.OpenApp) 1000L else 400L)
-                    var afterElements = withContext(Dispatchers.Main) {
-                        service.readScreenElements()
-                    }
+                    // Observe until the screen settles or the bounded wait expires.
+                    // This handles slower app transitions without replaying the action.
+                    var afterElements = observeSettledScreen(service)
                     var verified = verifyAction(
                         service, action, elements, afterElements, beforeSignature, beforePackage
                     )
@@ -479,6 +476,33 @@ class ZenithAgentEngine(private val context: Context) {
         latch.await(1000L, TimeUnit.MILLISECONDS)
         return encoded
     }
+    /**
+     * Waits for a changing screen to settle, using fresh accessibility snapshots.
+     * The bounded polling never repeats or triggers the original action.
+     */
+    private suspend fun observeSettledScreen(
+        service: ZenithAccessibilityService,
+        maxAttempts: Int = 6
+    ): List<UiNodeItem> {
+        var latest = emptyList<UiNodeItem>()
+        var previousSignature: String? = null
+        var stableObservations = 0
+
+        repeat(maxAttempts) {
+            delay(250L)
+            latest = withContext(Dispatchers.Main) { service.readScreenElements() }
+            val signature = screenFingerprint(latest)
+            if (signature == previousSignature && latest.isNotEmpty()) {
+                stableObservations += 1
+                if (stableObservations >= 1) return latest
+            } else {
+                stableObservations = 0
+            }
+            previousSignature = signature
+        }
+        return latest
+    }
+
     private fun screenFingerprint(elements: List<UiNodeItem>): String =
         elements.joinToString("|") {
             "${it.packageName}:${it.label}:${it.bounds.flattenToString()}:" +
