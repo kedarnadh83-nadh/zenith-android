@@ -712,9 +712,8 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.Type -> after.any {
                 !it.password && it.label.contains(action.text.take(80), ignoreCase = true)
             }
-            is AgentAction.TypeFocused -> after.any {
-                !it.password && it.label.contains(action.text.take(80), ignoreCase = true)
-            }
+            is AgentAction.TypeFocused ->
+                ZenithTypingVerifier.wasTypedIntoFocusedField(after, action.text)
             is AgentAction.Search -> {
                 val queryVisible = after.any { !it.password && it.label.contains(action.query.take(80), true) }
                 val newResultsVisible = after.any { item ->
