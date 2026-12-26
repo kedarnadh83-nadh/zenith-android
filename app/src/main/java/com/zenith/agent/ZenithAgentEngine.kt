@@ -658,6 +658,24 @@ class ZenithAgentEngine(private val context: Context) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(launch) }.isSuccess
             }
+            is AgentAction.OpenSettings -> {
+                val settingsAction = when (action.section) {
+                    "general" -> android.provider.Settings.ACTION_SETTINGS
+                    "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS
+                    "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                    "display" -> android.provider.Settings.ACTION_DISPLAY_SETTINGS
+                    "sound" -> android.provider.Settings.ACTION_SOUND_SETTINGS
+                    "location" -> android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                    "apps" -> android.provider.Settings.ACTION_APPLICATION_SETTINGS
+                    "notifications" -> android.provider.Settings.ACTION_NOTIFICATION_SETTINGS
+                    "security" -> android.provider.Settings.ACTION_SECURITY_SETTINGS
+                    else -> return false
+                }
+                val settingsIntent = Intent(settingsAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                withContext(Dispatchers.Main) {
+                    runCatching { context.startActivity(settingsIntent) }.isSuccess
+                }
+            }
             is AgentAction.SearchInApp -> {
                 if (action.appName.isBlank() || action.appName.length > 80 ||
                     action.query.isBlank() || action.query.length > 300
@@ -802,6 +820,7 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.Tap,
             is AgentAction.Scroll,
+            is AgentAction.OpenSettings,
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
             AgentAction.Back,
@@ -920,6 +939,7 @@ class ZenithAgentEngine(private val context: Context) {
                 "type" -> AgentAction.Type(json.optInt("id", -1), json.optString("text"))
                 "scroll" -> AgentAction.Scroll(json.optString("direction", "down"))
                 "open_app" -> AgentAction.OpenApp(json.optString("app"))
+                "open_settings" -> AgentAction.OpenSettings(json.optString("section"))
                 "back" -> AgentAction.Back
                 "home" -> AgentAction.Home
                 "submit" -> AgentAction.Submit
