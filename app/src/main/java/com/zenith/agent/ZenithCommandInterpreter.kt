@@ -12,6 +12,19 @@ object ZenithCommandInterpreter {
         val raw = spoken.trim()
         if (raw.isEmpty()) return null
 
+        // A named recipient is resolved only through Android's visible contact picker.
+        val namedMessageMatch = Regex(
+            "^(?:(?:please )?send )?(?:a )?(?:message|text|sms)\\s+(?:to\\s+)?([A-Za-z][A-Za-z .'-]{0,59}?)\\s+(?:saying|that says|with message)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(raw)
+        if (namedMessageMatch != null) {
+            val contactName = namedMessageMatch.groupValues[1].trim()
+            val message = namedMessageMatch.groupValues[2].trim()
+            if (contactName.isNotBlank() && message.isNotBlank() && message.length <= 500) {
+                return AgentAction.ComposeSmsToContact(contactName, message)
+            }
+        }
+
         // Message commands only prepare an SMS draft; they never send it.
         val messageMatch = Regex(
             "^(?:(?:please )?send )?(?:a )?(?:message|text|sms)\\s+(?:to\\s+)?(\\+?[0-9][0-9\\s().-]{5,}[0-9])\\s+(?:saying|that says|with message)\\s+(.+)$",
