@@ -7,6 +7,15 @@ import org.junit.Test
 class ZenithCommandInterpreterTest {
 
     @Test
+    fun searchNeverTargetsAnOrdinaryFocusedTextField() {
+        assertNull(ZenithSearchMatcher.score("EditText focused compose message"))
+        assertNull(ZenithSearchMatcher.score("comment input field"))
+        assertEquals(100, ZenithSearchMatcher.score("Search messages EditText"))
+        assertEquals(100, ZenithSearchMatcher.score("com.example:id/search_src_text"))
+        assertEquals(80, ZenithSearchMatcher.score("query input"))
+    }
+
+    @Test
     fun recognizesBackAndHomeCommands() {
         assertEquals(AgentAction.Back, ZenithCommandInterpreter.parse("Go back", emptyList()))
         assertEquals(AgentAction.Home, ZenithCommandInterpreter.parse("go to home screen", emptyList()))
