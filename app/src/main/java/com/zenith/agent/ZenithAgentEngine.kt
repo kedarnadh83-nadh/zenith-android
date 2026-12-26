@@ -569,6 +569,21 @@ class ZenithAgentEngine(private val context: Context) {
                 "${it.clickable}:${it.editable}:${it.selected}:${it.focused}:${it.checkable}:${it.checked}"
         }
 
+    private suspend fun waitForForegroundPackage(
+        service: ZenithAccessibilityService,
+        expectedPackage: String,
+        attempts: Int = 25
+    ): Boolean {
+        for (attempt in 0 until attempts.coerceIn(1, 40)) {
+            val activePackage = withContext(Dispatchers.Main) {
+                service.activePackageName()
+            }
+            if (activePackage == expectedPackage) return true
+            delay(100L)
+        }
+        return false
+    }
+
     private suspend fun executeAction(
         service: ZenithAccessibilityService,
         elements: List<UiNodeItem>,
@@ -658,11 +673,7 @@ class ZenithAgentEngine(private val context: Context) {
                     runCatching { context.startActivity(launch) }.isSuccess
                 }
                 if (!launched) return false
-                delay(900L)
-                val activePackage = withContext(Dispatchers.Main) {
-                    service.activePackageName()
-                }
-                if (activePackage != match.packageName) return false
+                if (!waitForForegroundPackage(service, match.packageName)) return false
                 val protected = withContext(Dispatchers.Main) { service.isProtectedScreen() }
                 if (protected) {
                     ZenithOverlayService.updateStatus("Paused")
@@ -675,14 +686,22 @@ class ZenithAgentEngine(private val context: Context) {
                     service.searchInCurrentApp(action.query)
                 }
                 if (!submitted) return false
-                delay(700L)
-                val afterSearch = withContext(Dispatchers.Main) {
-                    service.readScreenElements()
+                var afterSearch = emptyList<UiNodeItem>()
+                var queryVisible = false
+                var resultsChanged = false
+                // Return as soon as the query or result screen appears; allow slower apps
+                // a bounded window rather than relying on one fixed sleep.
+                for (attempt in 0 until 20) {
+                    delay(150L)
+                    afterSearch = withContext(Dispatchers.Main) {
+                        service.readScreenElements()
+                    }
+                    queryVisible = afterSearch.any {
+                        !it.password && it.label.contains(action.query.take(80), ignoreCase = true)
+                    }
+                    resultsChanged = screenFingerprint(afterSearch) != screenFingerprint(beforeSearch)
+                    if (queryVisible || resultsChanged) break
                 }
-                val queryVisible = afterSearch.any {
-                    !it.password && it.label.contains(action.query.take(80), ignoreCase = true)
-                }
-                val resultsChanged = screenFingerprint(afterSearch) != screenFingerprint(beforeSearch)
                 queryVisible || resultsChanged
             }
             AgentAction.Back -> withContext(Dispatchers.Main) {
