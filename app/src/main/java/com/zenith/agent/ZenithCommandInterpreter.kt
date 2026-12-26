@@ -66,6 +66,16 @@ object ZenithCommandInterpreter {
         }
         if (settingsSection != null) return AgentAction.OpenSettings(settingsSection)
 
+        // These actions open Android system panels; they never toggle individual controls.
+        when (settingsPhrase) {
+            "open notifications", "show notifications", "open notification panel",
+            "show notification panel", "pull down notifications" ->
+                return AgentAction.OpenSystemPanel("notifications")
+            "open quick settings", "show quick settings", "open quick settings panel",
+            "show quick settings panel" ->
+                return AgentAction.OpenSystemPanel("quick_settings")
+        }
+
         // Preserve the user's original casing and punctuation for dictated text.
         extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
             return AgentAction.TypeFocused(it)
