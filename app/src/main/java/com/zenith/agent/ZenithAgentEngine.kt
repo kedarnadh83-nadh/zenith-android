@@ -694,6 +694,29 @@ class ZenithAgentEngine(private val context: Context) {
                     ZenithSpeechOutput(context).speak(spokenText)
                 }
             }
+            is AgentAction.MediaControl -> withContext(Dispatchers.Main) {
+                val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
+                    as? android.media.AudioManager ?: return@withContext false
+                val keyCode = when (action.command) {
+                    "pause" -> android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+                    "play" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+                    "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                    "previous" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    "toggle" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    else -> return@withContext false
+                }
+                val downTime = android.os.SystemClock.uptimeMillis()
+                val down = android.view.KeyEvent(
+                    downTime, downTime, android.view.KeyEvent.ACTION_DOWN, keyCode, 0
+                )
+                val upTime = android.os.SystemClock.uptimeMillis()
+                val up = android.view.KeyEvent(
+                    downTime, upTime, android.view.KeyEvent.ACTION_UP, keyCode, 0
+                )
+                audioManager.dispatchMediaKeyEvent(down)
+                audioManager.dispatchMediaKeyEvent(up)
+                true
+            }
             is AgentAction.AdjustVolume -> withContext(Dispatchers.Main) {
                 val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
                     as? android.media.AudioManager ?: return@withContext false
