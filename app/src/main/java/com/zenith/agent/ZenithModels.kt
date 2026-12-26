@@ -33,6 +33,7 @@ sealed class AgentAction {
     data class OpenSettings(val section: String) : AgentAction()
     data class OpenSystemPanel(val panel: String) : AgentAction()
     data class AdjustVolume(val command: String) : AgentAction()
+    object ReadScreen : AgentAction()
     object Back : AgentAction()
     object Home : AgentAction()
     object Submit : AgentAction()
