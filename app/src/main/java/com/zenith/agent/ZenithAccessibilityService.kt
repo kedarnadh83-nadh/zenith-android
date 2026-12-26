@@ -11,6 +11,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.Executors
+import com.zenith.agent.safety.ZenithSafetyController
 
 class ZenithAccessibilityService : AccessibilityService() {
 
@@ -49,7 +50,8 @@ class ZenithAccessibilityService : AccessibilityService() {
 
     fun isProtectedScreen(): Boolean {
         val pkg = rootInActiveWindow?.packageName?.toString()?.lowercase() ?: return false
-        return PROTECTED_PACKAGES.any { pkg.startsWith(it) }
+        return PROTECTED_PACKAGES.any { pkg.startsWith(it) } ||
+            ZenithSafetyController.isProtectedPackage(pkg)
     }
 
     /**
@@ -133,10 +135,11 @@ class ZenithAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun isSensitiveLabel(label: String): Boolean {
-        val lower = label.lowercase()
-        return SENSITIVE_KEYWORDS.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(lower) }
-    }
+    fun isSensitiveLabel(label: String): Boolean =
+        ZenithSafetyController.isSensitiveControl(label) ||
+            SENSITIVE_KEYWORDS.any {
+                Regex("\\b${Regex.escape(it)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(label)
+            }
 
     fun tapBounds(rect: Rect, onDone: (Boolean) -> Unit = {}) {
         if (rect.isEmpty) {
