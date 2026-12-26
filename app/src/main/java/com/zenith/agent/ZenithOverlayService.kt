@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.app.PendingIntent
 import android.content.pm.ServiceInfo
 import android.content.Context
 import android.content.Intent
@@ -39,6 +40,7 @@ class ZenithOverlayService : Service() {
     companion object {
         const val ACTION_START = "com.zenith.agent.START"
         const val ACTION_STOP = "com.zenith.agent.STOP"
+        const val ACTION_STOP_READING = "com.zenith.agent.STOP_READING"
         private const val CHANNEL_ID = "zenith_hud"
 
         @Volatile
@@ -85,6 +87,11 @@ class ZenithOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_READING) {
+            val stopped = ZenithSpeechOutput.stopActive()
+            updateStatus(if (stopped) "Paused" else "Listening")
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             engine?.stop()
             stopSelf()
@@ -272,6 +279,17 @@ class ZenithOverlayService : Service() {
             .setContentTitle("ZENITH is active")
             .setContentText("Voice session running")
             .setOngoing(true)
+            .addAction(
+                android.R.drawable.ic_media_pause,
+                "Stop speech",
+                PendingIntent.getService(
+                    this,
+                    102,
+                    Intent(this, ZenithOverlayService::class.java).setAction(ACTION_STOP_READING),
+                    PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                )
+            )
             .build()
         when {
             Build.VERSION.SDK_INT >= 34 -> startForeground(
