@@ -223,8 +223,48 @@ class ZenithAgentEngine(private val context: Context) {
     private fun tryHandleLocalCommand(spoken: String): Boolean {
         val installedLabels = installedApps.getApps().map { it.label }
         val action = ZenithCommandInterpreter.parse(spoken, installedLabels) ?: return false
-        val service = ZenithAccessibilityService.instance ?: return false
 
+        // SMS drafting uses Android's system composer and does not require Accessibility.
+        // ACTION_SENDTO opens a reviewable draft; ZENITH never transmits the message.
+        if (action is AgentAction.ComposeSms) {
+            taskJob?.cancel()
+            taskJob = scope.launch {
+                var status = "Review message"
+                try {
+                    val intent = Intent(Intent.ACTION_SENDTO).apply {
+                        data = android.net.Uri.parse("smsto:" + action.phoneNumber)
+                        putExtra("sms_body", action.message)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    val opened = withContext(Dispatchers.Main) {
+                        runCatching {
+                            if (intent.resolveActivity(context.packageManager) == null) {
+                                false
+                            } else {
+                                context.startActivity(intent)
+                                true
+                            }
+                        }.getOrDefault(false)
+                    }
+                    if (!opened) status = "Retry"
+                } catch (_: Exception) {
+                    status = "Retry"
+                } finally {
+                    mainHandler.post {
+                        if (sessionActive) {
+                            conversationMemory.addAssistantResult(
+                                if (status == "Review message") "SMS draft opened for review" else "Task result: " + status
+                            )
+                            ZenithOverlayService.updateStatus(status)
+                            scheduleListen(900L)
+                        }
+                    }
+                }
+            }
+            return true
+        }
+
+        val service = ZenithAccessibilityService.instance ?: return false
         taskJob?.cancel()
         taskJob = scope.launch {
             var status = "Done"
@@ -611,6 +651,7 @@ class ZenithAgentEngine(private val context: Context) {
                     withContext(Dispatchers.Main) { service.typeIntoFocusedField(action.text) }
                 }
             }
+            is AgentAction.ComposeSms -> false
             is AgentAction.Search -> {
                 if (action.query.isBlank() || action.query.length > 300) return false
                 val searchedInApp = withContext(Dispatchers.Main) {
@@ -669,6 +710,7 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.Tap,
             is AgentAction.Scroll,
+            is AgentAction.ComposeSms,
             AgentAction.Back,
             AgentAction.Home,
             AgentAction.Submit -> screenFingerprint(after) != beforeSignature
