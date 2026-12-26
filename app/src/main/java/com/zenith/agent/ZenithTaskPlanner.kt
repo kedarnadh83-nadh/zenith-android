@@ -63,6 +63,7 @@ class ZenithTaskPlanner(
         is AgentAction.TypeFocused -> "Dictated text into the focused field"
         is AgentAction.Search -> "Searched for ${action.query.take(60)}"
         is AgentAction.ComposeSms -> "Prepared an SMS draft for ${action.phoneNumber}"
+        is AgentAction.ComposeSmsToContact -> "Opened contact picker for ${action.contactName}"
         is AgentAction.Done -> "Task marked complete"
     }
 }
