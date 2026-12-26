@@ -31,133 +31,248 @@ class ZenithAgentEngine(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var recognizer: SpeechRecognizer? = null
-    private var loopJob: Job? = null
+    private var taskJob: Job? = null
+    private var pendingListen: Runnable? = null
+    @Volatile private var sessionActive = false
+    private var recognitionInProgress = false
     private val maxSteps = 12
+
+    /**
+     * Starts one user-initiated voice session. The session remains active
+     * between commands, but never starts itself after the user stops it.
+     */
     fun listenByVoice() {
-        loopJob?.cancel()
-        if (!isOnline()) {
-            ZenithOverlayService.updateStatus("Offline")
-            return
-        }
+        sessionActive = true
         mainHandler.post {
-            runCatching { recognizer?.destroy() }
-            val googleService = ComponentName(
-                "com.google.android.googlequicksearchbox",
-                "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
-            )
-            recognizer = if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(context, googleService)
-            }
-
-            recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    ZenithOverlayService.updateStatus("Listening")
-                }
-
-                override fun onBeginningOfSpeech() {
-                    ZenithOverlayService.updateStatus("Listening")
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val live = partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        ?.trim()
-                    if (!live.isNullOrEmpty()) {
-                        ZenithOverlayService.updateStatus("Listening")
-                    }
-                }
-
-                override fun onResults(results: Bundle?) {
-                    val spoken = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        ?.trim()
-                    if (!spoken.isNullOrEmpty()) {
-                        runGoal(spoken)
-                    } else {
-                        ZenithOverlayService.updateStatus("Listening")
-                    }
-                }
-
-                override fun onError(error: Int) {
-                    val status = when (error) {
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow mic"
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Offline"
-                        else -> "Listening"
-                    }
-                    ZenithOverlayService.updateStatus(status)
-                }
-
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
-            ZenithOverlayService.updateStatus("Listening")
-            runCatching { recognizer?.startListening(intent) }
-                .onFailure { ZenithOverlayService.updateStatus("Listening") }
+            if (sessionActive) startListeningInternal()
         }
     }
-    fun runGoal(goal: String) {
-        loopJob?.cancel()
-        loopJob = scope.launch {
-            if (!isOnline()) {
-                ZenithOverlayService.updateStatus("Offline")
-                return@launch
-            }
-            val prefs = context.getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
-            val endpoint = prefs.getString("api_url", "").orEmpty().trim()
-            val apiKey = prefs.getString("api_key", "").orEmpty().trim()
-            val model = prefs.getString("model", "gpt-4o-mini").orEmpty().trim()
-            if (endpoint.isEmpty() || apiKey.isEmpty()) {
-                ZenithOverlayService.updateStatus("Connect AI")
-                return@launch
-            }
-            val service = ZenithAccessibilityService.instance
-            if (service == null) {
-                ZenithOverlayService.updateStatus("Enable access")
-                return@launch
+
+    private fun ensureRecognizer(): Boolean {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            ZenithOverlayService.updateStatus("Voice unavailable")
+            scheduleListen(4000L)
+            return false
+        }
+        if (recognizer != null) return true
+
+        recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        recognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                ZenithOverlayService.updateStatus("Listening")
             }
 
-            for (step in 1..maxSteps) {
-                if (service.isProtectedScreen()) {
-                    ZenithOverlayService.updateStatus("Paused")
-                    return@launch
-                }
-                ZenithOverlayService.updateStatus("Thinking")
-                val elements = service.readScreenElements()
-                val screenshotB64 = if (elements.size < 3) captureBase64(service) else null
-                val action = callModelEndpoint(endpoint, apiKey, model, goal, elements, screenshotB64)
-                if (action == null) {
-                    ZenithOverlayService.updateStatus("Retry")
-                    return@launch
-                }
-                if (action is AgentAction.Done) {
-                    ZenithOverlayService.updateStatus("Done")
-                    return@launch
-                }
-                if (!executeAction(service, elements, action)) {
-                    ZenithOverlayService.updateStatus("Paused")
-                    return@launch
-                }
-                delay(750L)
+            override fun onBeginningOfSpeech() {
+                ZenithOverlayService.updateStatus("Listening")
             }
-            ZenithOverlayService.updateStatus("Done")
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                if (!partial.isNullOrBlank()) {
+                    ZenithOverlayService.updateStatus("Listening")
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                recognitionInProgress = false
+                val spoken = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (spoken.isNullOrBlank()) {
+                    scheduleListen(500L)
+                } else {
+                    handleRecognizedCommand(spoken)
+                }
+            }
+
+            override fun onError(error: Int) {
+                recognitionInProgress = false
+                when (error) {
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                        ZenithOverlayService.updateStatus("Allow mic")
+                    }
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
+                        ZenithOverlayService.updateStatus("Offline")
+                        scheduleListen(5000L)
+                    }
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                        scheduleListen(600L)
+                    }
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                    SpeechRecognizer.ERROR_CLIENT -> {
+                        recreateRecognizer()
+                        scheduleListen(1200L)
+                    }
+                    else -> scheduleListen(1200L)
+                }
+            }
+
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        return recognizer != null
+    }
+
+    private fun startListeningInternal() {
+        if (!sessionActive || recognitionInProgress || taskJob?.isActive == true) return
+        if (!ensureRecognizer()) return
+
+        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+
+        recognitionInProgress = true
+        ZenithOverlayService.updateStatus("Listening")
+        runCatching { recognizer?.startListening(speechIntent) }
+            .onFailure {
+                recognitionInProgress = false
+                recreateRecognizer()
+                scheduleListen(1200L)
+            }
+    }
+
+    private fun scheduleListen(delayMs: Long) {
+        if (!sessionActive) return
+        mainHandler.post {
+            pendingListen?.let(mainHandler::removeCallbacks)
+            val next = Runnable {
+                pendingListen = null
+                startListeningInternal()
+            }
+            pendingListen = next
+            mainHandler.postDelayed(next, delayMs)
+        }
+    }
+
+    private fun recreateRecognizer() {
+        mainHandler.post {
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
+            recognizer = null
+            recognitionInProgress = false
+        }
+    }
+
+    private fun handleRecognizedCommand(spoken: String) {
+        val normalized = spoken.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+
+        val stopCommands = setOf(
+            "stop", "stop listening", "stop zenith", "zenith stop",
+            "quit zenith", "pause listening", "pause zenith"
+        )
+        if (normalized in stopCommands) {
+            stop()
+            context.stopService(Intent(context, ZenithOverlayService::class.java))
+            return
+        }
+
+        if (normalized == "cancel" || normalized == "cancel task") {
+            taskJob?.cancel()
+            ZenithOverlayService.updateStatus("Paused")
+            scheduleListen(700L)
+            return
+        }
+
+        runGoal(spoken)
+    }
+
+    fun runGoal(goal: String) {
+        if (!sessionActive) return
+        taskJob?.cancel()
+        taskJob = scope.launch {
+            var finalStatus = "Done"
+            var resumeListening = false
+            try {
+                if (!isOnline()) {
+                    finalStatus = "Offline"
+                    resumeListening = true
+                    return@launch
+                }
+
+                val prefs = context.getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
+                val endpoint = prefs.getString("api_url", "").orEmpty().trim()
+                val apiKey = prefs.getString("api_key", "").orEmpty().trim()
+                val model = prefs.getString("model", "gpt-4o-mini").orEmpty().trim()
+                if (endpoint.isEmpty() || apiKey.isEmpty()) {
+                    finalStatus = "Connect AI"
+                    return@launch
+                }
+
+                val service = ZenithAccessibilityService.instance
+                if (service == null) {
+                    finalStatus = "Enable access"
+                    return@launch
+                }
+
+                var completed = false
+                for (step in 1..maxSteps) {
+                    if (!sessionActive) {
+                        finalStatus = "Paused"
+                        return@launch
+                    }
+                    if (service.isProtectedScreen()) {
+                        finalStatus = "Paused"
+                        return@launch
+                    }
+
+                    ZenithOverlayService.updateStatus("Thinking")
+                    val elements = service.readScreenElements()
+                    val screenshotB64 = if (elements.size < 3) captureBase64(service) else null
+                    val action = callModelEndpoint(
+                        endpoint, apiKey, model, goal, elements, screenshotB64
+                    )
+
+                    if (action == null) {
+                        finalStatus = "Retry"
+                        resumeListening = true
+                        return@launch
+                    }
+                    if (action is AgentAction.Done) {
+                        completed = true
+                        break
+                    }
+                    if (!executeAction(service, elements, action)) {
+                        finalStatus = "Paused"
+                        return@launch
+                    }
+                    delay(750L)
+                }
+
+                if (completed || finalStatus == "Done") {
+                    finalStatus = "Done"
+                    resumeListening = true
+                }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                finalStatus = "Paused"
+                throw
+            } catch (_: Exception) {
+                finalStatus = "Retry"
+                resumeListening = true
+            } finally {
+                mainHandler.post {
+                    if (sessionActive) {
+                        ZenithOverlayService.updateStatus(finalStatus)
+                        if (resumeListening) scheduleListen(1100L)
+                    }
+                }
+            }
         }
     }
 
@@ -313,8 +428,14 @@ class ZenithAgentEngine(private val context: Context) {
     }.getOrNull()
 
     fun stop() {
-        loopJob?.cancel()
+        sessionActive = false
+        taskJob?.cancel()
+        taskJob = null
         mainHandler.post {
+            pendingListen?.let(mainHandler::removeCallbacks)
+            pendingListen = null
+            recognitionInProgress = false
+            runCatching { recognizer?.cancel() }
             runCatching { recognizer?.destroy() }
             recognizer = null
         }
