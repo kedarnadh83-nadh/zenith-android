@@ -66,6 +66,15 @@ object ZenithCommandInterpreter {
         }
         if (settingsSection != null) return AgentAction.OpenSettings(settingsSection)
 
+        // Dismiss an open Android system panel with Back; do not force-stop its underlying app.
+        when (settingsPhrase) {
+            "close notifications", "close notification panel", "close notification shade",
+            "dismiss notifications", "hide notifications", "close quick settings",
+            "close quick settings panel", "dismiss quick settings", "close recent apps",
+            "close recent apps panel", "close app switcher", "dismiss app switcher" ->
+                return AgentAction.Back
+        }
+
         // These actions open Android system panels; they never toggle individual controls.
         when (settingsPhrase) {
             "open notifications", "show notifications", "open notification panel",
