@@ -192,6 +192,12 @@ class ZenithAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         val target = findFocusedEditable(root) ?: return false
         if (!target.isEnabled || target.isPassword) return false
+
+        // Enter can send a chat message or submit a form in many apps.
+        // Automatic submission is therefore restricted to explicitly labelled
+        // search/query fields; other fields require a deliberate user action.
+        if (ZenithSearchMatcher.score(searchMetadata(target)) == 0) return false
+
         return target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
