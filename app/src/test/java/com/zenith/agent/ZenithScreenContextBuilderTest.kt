@@ -64,4 +64,36 @@ class ZenithScreenContextBuilderTest {
         assertTrue(editable > ordinary)
         assertTrue(focused > editable)
     }
+
+    @Test
+    fun classifiesSearchScreensFromControlMetadata() {
+        val nodes = listOf(node("EditText", editable = true))
+        assertEquals(
+            "SEARCH",
+            ZenithScreenContextBuilder.inferScreenKind(
+                listOf(
+                    ZenithScreenContextBuilder.Signals(
+                        "EditText", false, true, true, true, false,
+                        false, false, true, false, "com.example:id/search_src_text"
+                    )
+                )
+            )
+        )
+    }
+
+    @Test
+    fun identifiesConfirmationScreensBeforeGenericForms() {
+        val signals = listOf(
+            node("Message", editable = true),
+            node("Confirm", clickable = true)
+        )
+        assertEquals("DIALOG_OR_CONFIRMATION", ZenithScreenContextBuilder.inferScreenKind(signals))
+    }
+
+    @Test
+    fun excludesPasswordLabelsWhenInferringScreenKind() {
+        val signals = listOf(node("Search", editable = true, password = true))
+        assertEquals("GENERAL_CONTENT", ZenithScreenContextBuilder.inferScreenKind(signals))
+    }
+
 }
