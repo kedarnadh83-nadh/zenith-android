@@ -40,6 +40,7 @@ class ZenithAgentEngine(private val context: Context) {
     private var pendingListen: Runnable? = null
     @Volatile private var sessionActive = false
     private var recognitionInProgress = false
+    private val conversationMemory = ZenithConversationMemory()
     private val maxSteps = 12
 
     /**
@@ -199,6 +200,7 @@ class ZenithAgentEngine(private val context: Context) {
             return
         }
 
+        conversationMemory.addUserCommand(spoken)
         if (tryHandleLocalCommand(spoken)) return
         runGoal(spoken)
     }
@@ -281,6 +283,7 @@ class ZenithAgentEngine(private val context: Context) {
             } finally {
                 mainHandler.post {
                     if (sessionActive) {
+                        conversationMemory.addAssistantResult("Task result: $status")
                         ZenithOverlayService.updateStatus(status)
                         scheduleListen(700L)
                     }
@@ -346,7 +349,8 @@ class ZenithAgentEngine(private val context: Context) {
                     val screenshotB64 = if (elements.size < 5) captureBase64(service) else null
                     diagnosticStage = "sending request to AI"
                     val action = callModelEndpoint(
-                        endpoint, apiKey, model, goal, contextSummary, elements, screenshotB64
+                        endpoint, apiKey, model, goal, conversationMemory.previousContext(),
+                        contextSummary, elements, screenshotB64
                     )
 
                     if (action == null) {
@@ -430,6 +434,7 @@ class ZenithAgentEngine(private val context: Context) {
             } finally {
                 mainHandler.post {
                     if (sessionActive) {
+                        conversationMemory.addAssistantResult("Task result: $finalStatus")
                         ZenithOverlayService.updateStatus(finalStatus)
                         if (resumeListening) scheduleListen(1100L)
                     }
@@ -593,6 +598,7 @@ class ZenithAgentEngine(private val context: Context) {
         apiKey: String,
         model: String,
         goal: String,
+        previousConversation: String,
         contextSummary: String,
         elements: List<UiNodeItem>,
         screenshotB64: String?
@@ -603,7 +609,13 @@ class ZenithAgentEngine(private val context: Context) {
                 "scrollable=${it.scrollable}, bounds=${it.bounds.flattenToString()})"
         }
         val prompt = buildString {
-            append("User goal: $goal\n")
+            if (previousConversation.isNotBlank()) {
+                append("Recent conversation context (use only to resolve references such as it, that, or there; ")
+                append("the newest user goal always takes priority):\n")
+                append(previousConversation)
+                append("\n")
+            }
+            append("Newest user goal: $goal\n")
             append("Current screen context:\n$contextSummary\n")
             append("Visible screen elements (IDs are valid only for this snapshot):\n$listText\n")
             append(
