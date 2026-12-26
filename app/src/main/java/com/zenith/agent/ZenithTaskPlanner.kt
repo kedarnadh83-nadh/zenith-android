@@ -59,6 +59,7 @@ class ZenithTaskPlanner(
         is AgentAction.OpenApp -> "Opened app ${action.appName}"
         is AgentAction.OpenSettings -> "Opened Android ${action.section} settings"
         is AgentAction.OpenSystemPanel -> "Opened Android ${action.panel} panel"
+        is AgentAction.AdjustVolume -> "Adjusted media volume: ${action.command}"
         AgentAction.Back -> "Navigated back"
         AgentAction.Home -> "Navigated to Home"
         AgentAction.Submit -> "Submitted the focused text field"
