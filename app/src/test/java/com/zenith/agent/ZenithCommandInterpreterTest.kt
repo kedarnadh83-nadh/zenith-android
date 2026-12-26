@@ -311,6 +311,15 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun parsesMediaPlaybackCommands() {
+        assertEquals(AgentAction.MediaControl("pause"), ZenithCommandInterpreter.parse("pause music", emptyList()))
+        assertEquals(AgentAction.MediaControl("play"), ZenithCommandInterpreter.parse("Hey Zenith, resume playback", emptyList()))
+        assertEquals(AgentAction.MediaControl("next"), ZenithCommandInterpreter.parse("next song", emptyList()))
+        assertEquals(AgentAction.MediaControl("previous"), ZenithCommandInterpreter.parse("previous track", emptyList()))
+        assertEquals(AgentAction.MediaControl("toggle"), ZenithCommandInterpreter.parse("play or pause", emptyList()))
+    }
+
+    @Test
     fun acceptsNaturalAppLaunchPhrasing() {
         assertEquals(
             AgentAction.OpenApp("YouTube"),
