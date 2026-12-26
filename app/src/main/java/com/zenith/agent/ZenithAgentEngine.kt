@@ -815,6 +815,9 @@ class ZenithAgentEngine(private val context: Context) {
             append("Visible screen elements (IDs are valid only for this snapshot):\n$listText\n")
             append(
                 "Interpret the user goal literally and preserve the requested app or target. " +
+                    "For a multi-part request, keep the full goal and complete its parts in the spoken order; " +
+                    "perform only the next required step, then re-observe and verify before continuing. " +
+                    "Do not skip a requested step, restart a completed step, or report done while any part remains. " +
                     "Choose one small next action based only on this screen. " +
                     "Never invent an element ID. Tap only clickable=true items; type only into editable=true items. " +
                     "For search/find/look-up goals: identify search inputs using their label, hint, viewId, and class; " +
