@@ -429,12 +429,23 @@ class ZenithAgentEngine(private val context: Context) {
                         break
                     }
 
+                    val actionKey = action.toString()
+                    if (recovery.wasActionPreviouslyFailed(actionKey)) {
+                        finalStatus = "Paused"
+                        conversationMemory.addAssistantResult(
+                            "A previously failed action was proposed again. It was blocked to avoid repeating it."
+                        )
+                        resumeListening = true
+                        return@launch
+                    }
+
                     diagnosticStage = "executing AI action"
                     val beforeSignature = screenFingerprint(elements)
                     val beforePackage = withContext(Dispatchers.Main) {
                         service.activePackageName()
                     }
                     if (!executeAction(service, elements, action)) {
+                        recovery.recordFailedAction(actionKey)
                         val canReplan = recovery.onActionFailed()
                         if (canReplan) {
                             val fresh = withContext(Dispatchers.Main) {
@@ -469,6 +480,7 @@ class ZenithAgentEngine(private val context: Context) {
                         )
                     }
                     if (!verified) {
+                        recovery.recordFailedAction(actionKey)
                         val canReplan = recovery.onActionFailed()
                         if (canReplan) {
                             conversationMemory.addAssistantResult(
