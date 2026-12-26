@@ -37,6 +37,7 @@ sealed class AgentAction {
     data class MediaControl(val command: String) : AgentAction()
     object ReadScreen : AgentAction()
     object TakeScreenshot : AgentAction()
+    data class SpeakDeviceInfo(val kind: String) : AgentAction()
     object Back : AgentAction()
     object Home : AgentAction()
     object Submit : AgentAction()
