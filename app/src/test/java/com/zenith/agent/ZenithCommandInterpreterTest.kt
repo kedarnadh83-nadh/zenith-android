@@ -397,4 +397,21 @@ class ZenithCommandInterpreterTest {
         )
     }
 
+    @Test
+    fun recognizesExplicitScreenshotCommands() {
+        assertEquals(
+            AgentAction.TakeScreenshot,
+            ZenithCommandInterpreter.parse("take a screenshot", emptyList())
+        )
+        assertEquals(
+            AgentAction.TakeScreenshot,
+            ZenithCommandInterpreter.parse("Hey Zenith, capture screenshot", emptyList())
+        )
+        assertEquals(
+            AgentAction.TakeScreenshot,
+            ZenithCommandInterpreter.parse("capture screen", emptyList())
+        )
+        assertNull(ZenithCommandInterpreter.parse("take a photo", emptyList()))
+    }
+
 }
