@@ -62,6 +62,7 @@ class ZenithContactPickerActivity : Activity() {
         if (requestCode != REQUEST_PICK_PHONE) return
 
         if (resultCode != RESULT_OK || data?.data == null) {
+            ZenithOverlayService.updateStatus("Paused")
             finish()
             return
         }
@@ -81,8 +82,10 @@ class ZenithContactPickerActivity : Activity() {
         }
 
         try {
+            ZenithOverlayService.updateStatus("Review message")
             startActivity(composer)
         } catch (_: ActivityNotFoundException) {
+            ZenithOverlayService.updateStatus("Paused")
             Toast.makeText(this, "No SMS app is available", Toast.LENGTH_SHORT).show()
         } finally {
             finish()
