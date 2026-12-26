@@ -57,6 +57,7 @@ class ZenithTaskPlanner(
         is AgentAction.Type -> "Entered text into visible field ID ${action.id}"
         is AgentAction.Scroll -> "Scrolled ${action.direction}"
         is AgentAction.OpenApp -> "Opened app ${action.appName}"
+        is AgentAction.OpenUrl -> "Opened website ${action.url.take(100)}"
         is AgentAction.OpenSettings -> "Opened Android ${action.section} settings"
         is AgentAction.OpenSystemPanel -> "Opened Android ${action.panel} panel"
         is AgentAction.AdjustVolume -> "Adjusted media volume: ${action.command}"
