@@ -44,6 +44,24 @@ object ZenithCommandInterpreter {
         extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
             return AgentAction.TypeFocused(it)
         }
+        // Common two-part request: opening an app and searching it can be routed locally.
+        // SearchInApp performs launch, foreground verification, search, and result verification.
+        val openThenSearch = Regex(
+            "^(?:please )?(?:open|launch|start)\\s+(.+?)\\s+and\\s+(?:search|find)\\s+(?:for\\s+)?(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(raw)
+        if (openThenSearch != null) {
+            val requestedApp = cleanAppRequest(openThenSearch.groupValues[1])
+            val query = openThenSearch.groupValues[2].trim()
+            val wantedApp = canonicalAppName(normalizeAppName(requestedApp))
+            val installedMatch = installedAppLabels.firstOrNull { label ->
+                canonicalAppName(normalizeAppName(label)) == wantedApp
+            }
+            if (installedMatch != null && query.isNotBlank() && query.length <= 300) {
+                return AgentAction.SearchInApp(installedMatch, query)
+            }
+        }
+
         // Route an explicit "search [installed app] for [query]" request as one local task.
         // Unknown app names stay with the AI planner instead of becoming a misleading web search.
         val appSearchMatch = Regex(
