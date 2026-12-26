@@ -30,6 +30,7 @@ sealed class AgentAction {
     data class Type(val id: Int, val text: String) : AgentAction()
     data class Scroll(val direction: String) : AgentAction()
     data class OpenApp(val appName: String) : AgentAction()
+    data class OpenUrl(val url: String) : AgentAction()
     data class OpenSettings(val section: String) : AgentAction()
     data class OpenSystemPanel(val panel: String) : AgentAction()
     data class AdjustVolume(val command: String) : AgentAction()
