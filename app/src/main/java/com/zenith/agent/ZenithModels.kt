@@ -36,6 +36,7 @@ sealed class AgentAction {
     data class AdjustVolume(val command: String) : AgentAction()
     data class MediaControl(val command: String) : AgentAction()
     object ReadScreen : AgentAction()
+    object TakeScreenshot : AgentAction()
     object Back : AgentAction()
     object Home : AgentAction()
     object Submit : AgentAction()
