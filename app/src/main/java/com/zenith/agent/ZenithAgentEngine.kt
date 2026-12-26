@@ -960,8 +960,9 @@ class ZenithAgentEngine(private val context: Context) {
                     "Opening a settings page is allowed; changing a setting requires the user's direct action. " +
                     "For notification shade, quick settings, or Recent Apps requests, use open_panel with notifications, quick_settings, or recents. " +
                     "For an explicit request to read the current screen aloud, use read_screen. " +
+                    "For an explicit HTTP or HTTPS website address, use open_url with the complete URL. " +
                     "Return JSON only: " +
-                    "{\"action\":\"tap|type|scroll|open_app|open_settings|open_panel|read_screen|back|home|submit|done\"," +
+                    "{\"action\":\"tap|type|scroll|open_app|open_url|open_settings|open_panel|read_screen|back|home|submit|done\"," +
                     "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"section\":\"wifi\",\"panel\":\"notifications|quick_settings|recents\",\"summary\":\"Done\"}"
             )
         }
@@ -1028,6 +1029,7 @@ class ZenithAgentEngine(private val context: Context) {
                 "type" -> AgentAction.Type(json.optInt("id", -1), json.optString("text"))
                 "scroll" -> AgentAction.Scroll(json.optString("direction", "down"))
                 "open_app" -> AgentAction.OpenApp(json.optString("app"))
+                "open_url" -> AgentAction.OpenUrl(json.optString("url"))
                 "open_settings" -> AgentAction.OpenSettings(json.optString("section"))
                 "open_panel" -> AgentAction.OpenSystemPanel(json.optString("panel"))
                 "read_screen" -> AgentAction.ReadScreen
