@@ -790,9 +790,15 @@ class ZenithAgentEngine(private val context: Context) {
                 }
                 appInfo != null && activePackage == appInfo.packageName
             }
-            is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
-                val currentPackage = service.activePackageName()
-                currentPackage.isNotBlank() && currentPackage != beforePackage
+            is AgentAction.OpenApp -> {
+                val expectedApp = installedApps.findByLabel(action.appName)
+                val currentPackage = withContext(Dispatchers.Main) {
+                    service.activePackageName()
+                }
+                ZenithAppLaunchVerifier.isExpectedPackage(
+                    expectedApp?.packageName,
+                    currentPackage
+                )
             }
             is AgentAction.Tap,
             is AgentAction.Scroll,
