@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
+import kotlinx.coroutines.delay
 import com.zenith.agent.safety.ZenithSafetyController
 
 class ZenithAccessibilityService : AccessibilityService() {
@@ -202,6 +203,129 @@ class ZenithAccessibilityService : AccessibilityService() {
             }
         }
         return null
+    }
+
+    /** Types dictated text into the focused field, or the only safe editable field. */
+    fun typeIntoFocusedField(text: String): Boolean {
+        if (text.isBlank() || text.length > 500) return false
+        val root = rootInActiveWindow ?: return false
+        val focused = findFocusedEditable(root)
+        val target = focused ?: findOnlyEditable(root) ?: return false
+        return setTextOnNode(target, text)
+    }
+
+    /**
+     * Searches inside the current app without an AI request. It opens a clearly
+     * labelled Search control when necessary, then fills and submits its field.
+     */
+    suspend fun searchInCurrentApp(query: String): Boolean {
+        if (query.isBlank() || query.length > 300) return false
+        var root = rootInActiveWindow ?: return false
+        var field = findBestSearchEditable(root)
+
+        if (field == null) {
+            val searchControl = findSearchControl(root) ?: return false
+            val rect = Rect().also { searchControl.getBoundsInScreen(it) }
+            if (rect.isEmpty || !tapBoundsAwait(rect)) return false
+            delay(300L)
+            root = rootInActiveWindow ?: return false
+            field = findBestSearchEditable(root) ?: return false
+        }
+
+        if (!setTextOnNode(field, query)) return false
+        if (field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+            return true
+        }
+
+        val submit = findSearchSubmitControl(rootInActiveWindow ?: return true) ?: return true
+        return submit.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun setTextOnNode(node: AccessibilityNodeInfo, value: String): Boolean {
+        if (!node.isEnabled || node.isPassword || !node.isEditable) return false
+        if (!node.isFocused) {
+            val focused = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            if (!focused) node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun findOnlyEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val found = mutableListOf<AccessibilityNodeInfo>()
+        collectEditable(root, found)
+        return found.singleOrNull()
+    }
+
+    private fun collectEditable(node: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>) {
+        if (out.size > 1) return
+        if (node.isVisibleToUser && node.isEditable && node.isEnabled && !node.isPassword) {
+            out.add(node)
+        }
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { collectEditable(it, out) }
+        }
+    }
+
+    private fun searchMetadata(node: AccessibilityNodeInfo): String = buildString {
+        append(node.text?.toString().orEmpty()).append(' ')
+        append(node.contentDescription?.toString().orEmpty()).append(' ')
+        append(node.viewIdResourceName.orEmpty()).append(' ')
+        append(node.className?.toString().orEmpty()).append(' ')
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            append(node.hintText?.toString().orEmpty())
+        }
+    }.lowercase()
+
+    private fun findBestSearchEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val candidates = mutableListOf<Pair<AccessibilityNodeInfo, Int>>()
+        fun visit(node: AccessibilityNodeInfo) {
+            if (node.isVisibleToUser && node.isEditable && node.isEnabled && !node.isPassword) {
+                val metadata = searchMetadata(node)
+                val score = when {
+                    "search" in metadata -> 100
+                    "query" in metadata -> 80
+                    node.isFocused -> 40
+                    else -> 0
+                }
+                if (score > 0) candidates.add(node to score)
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+        }
+        visit(root)
+        return candidates.maxByOrNull { it.second }?.first
+    }
+
+    private fun findSearchControl(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                "search" in searchMetadata(node)
+            ) return node
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { visit(it)?.let { match -> return match } }
+            }
+            return null
+        }
+        return visit(root)
+    }
+
+    private fun findSearchSubmitControl(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            val label = sequenceOf(
+                node.text?.toString(),
+                node.contentDescription?.toString()
+            ).firstOrNull { !it.isNullOrBlank() }?.trim()?.lowercase().orEmpty()
+            if (node.isVisibleToUser && node.isEnabled && node.isClickable &&
+                label in setOf("search", "go", "enter")
+            ) return node
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { visit(it)?.let { match -> return match } }
+            }
+            return null
+        }
+        return visit(root)
     }
 
     fun typeIntoBounds(rect: Rect, text: String): Boolean {
