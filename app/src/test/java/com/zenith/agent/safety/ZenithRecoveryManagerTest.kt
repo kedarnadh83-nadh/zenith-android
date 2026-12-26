@@ -1,5 +1,7 @@
 package com.zenith.agent.safety
 
+import com.zenith.agent.AgentAction
+
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
