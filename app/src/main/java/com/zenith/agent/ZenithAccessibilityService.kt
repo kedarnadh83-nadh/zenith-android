@@ -154,6 +154,22 @@ class ZenithAccessibilityService : AccessibilityService() {
         if (!started) onDone(false)
     }
 
+    fun activePackageName(): String = rootInActiveWindow?.packageName?.toString().orEmpty()
+
+    suspend fun tapBoundsAwait(rect: Rect): Boolean =
+        kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            tapBounds(rect) { success ->
+                if (continuation.isActive) continuation.resume(success)
+            }
+        }
+
+    suspend fun scrollScreenAwait(direction: String): Boolean =
+        kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            scrollScreen(direction) { success ->
+                if (continuation.isActive) continuation.resume(success)
+            }
+        }
+
     fun typeIntoBounds(rect: Rect, text: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val target = findEditableAt(root, rect) ?: return false
