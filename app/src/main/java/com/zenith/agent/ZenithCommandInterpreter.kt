@@ -86,6 +86,20 @@ object ZenithCommandInterpreter {
                 return AgentAction.AdjustVolume("unmute")
         }
 
+        // Control the currently active media session using Android media-key events.
+        when (settingsPhrase) {
+            "pause music", "pause media", "pause playback", "pause song" ->
+                return AgentAction.MediaControl("pause")
+            "play music", "resume music", "resume playback", "continue music", "play media" ->
+                return AgentAction.MediaControl("play")
+            "next track", "next song", "skip track", "skip song" ->
+                return AgentAction.MediaControl("next")
+            "previous track", "previous song", "go to previous track" ->
+                return AgentAction.MediaControl("previous")
+            "toggle music", "toggle playback", "play pause", "play or pause" ->
+                return AgentAction.MediaControl("toggle")
+        }
+
         // Dismiss an open Android system panel with Back; do not force-stop its underlying app.
         when (settingsPhrase) {
             "close notifications", "close notification panel", "close notification shade",
