@@ -294,6 +294,14 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun parsesReadScreenCommands() {
+        assertEquals(AgentAction.ReadScreen, ZenithCommandInterpreter.parse("read screen", emptyList()))
+        assertEquals(AgentAction.ReadScreen, ZenithCommandInterpreter.parse("Hey Zenith, read this screen", emptyList()))
+        assertEquals(AgentAction.ReadScreen, ZenithCommandInterpreter.parse("read what's on screen", emptyList()))
+        assertEquals(AgentAction.ReadScreen, ZenithCommandInterpreter.parse("read this page", emptyList()))
+    }
+
+    @Test
     fun parsesMediaVolumeCommands() {
         assertEquals(AgentAction.AdjustVolume("up"), ZenithCommandInterpreter.parse("volume up", emptyList()))
         assertEquals(AgentAction.AdjustVolume("up"), ZenithCommandInterpreter.parse("Hey Zenith, increase volume", emptyList()))
