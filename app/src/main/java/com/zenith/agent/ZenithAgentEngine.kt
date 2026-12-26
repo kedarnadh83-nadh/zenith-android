@@ -687,6 +687,11 @@ class ZenithAgentEngine(private val context: Context) {
                     runCatching { context.startActivity(settingsIntent) }.isSuccess
                 }
             }
+            AgentAction.TakeScreenshot -> withContext(Dispatchers.Main) {
+                service.performGlobalAction(
+                    android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT
+                )
+            }
             AgentAction.ReadScreen -> {
                 val spokenText = elements.asSequence()
                     .filter { !it.password && !service.isSensitiveLabel(it.label) }
@@ -904,6 +909,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.OpenSystemPanel,
             is AgentAction.AdjustVolume,
             is AgentAction.MediaControl,
+            AgentAction.TakeScreenshot,
             AgentAction.ReadScreen,
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
@@ -959,10 +965,11 @@ class ZenithAgentEngine(private val context: Context) {
                     "(wifi, bluetooth, display, sound, location, apps, security, or general). " +
                     "Opening a settings page is allowed; changing a setting requires the user's direct action. " +
                     "For notification shade, quick settings, or Recent Apps requests, use open_panel with notifications, quick_settings, or recents. " +
+                    "For an explicit request to capture the current screen, use take_screenshot. " +
                     "For an explicit request to read the current screen aloud, use read_screen. " +
                     "For an explicit HTTP or HTTPS website address, use open_url with the complete URL. " +
                     "Return JSON only: " +
-                    "{\"action\":\"tap|type|scroll|open_app|open_url|open_settings|open_panel|read_screen|back|home|submit|done\"," +
+                    "{\"action\":\"tap|type|scroll|open_app|open_url|open_settings|open_panel|take_screenshot|read_screen|back|home|submit|done\"," +
                     "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"section\":\"wifi\",\"panel\":\"notifications|quick_settings|recents\",\"summary\":\"Done\"}"
             )
         }
@@ -1032,6 +1039,7 @@ class ZenithAgentEngine(private val context: Context) {
                 "open_url" -> AgentAction.OpenUrl(json.optString("url"))
                 "open_settings" -> AgentAction.OpenSettings(json.optString("section"))
                 "open_panel" -> AgentAction.OpenSystemPanel(json.optString("panel"))
+                "take_screenshot" -> AgentAction.TakeScreenshot
                 "read_screen" -> AgentAction.ReadScreen
                 "back" -> AgentAction.Back
                 "home" -> AgentAction.Home
