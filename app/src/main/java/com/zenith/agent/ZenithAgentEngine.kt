@@ -259,9 +259,9 @@ class ZenithAgentEngine(private val context: Context) {
                     finalStatus = "Done"
                     resumeListening = true
                 }
-            } catch (_: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 finalStatus = "Paused"
-                throw
+                throw cancelled
             } catch (_: Exception) {
                 finalStatus = "Retry"
                 resumeListening = true
