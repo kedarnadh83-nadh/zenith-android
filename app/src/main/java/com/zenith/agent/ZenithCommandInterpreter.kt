@@ -79,13 +79,13 @@ object ZenithCommandInterpreter {
         // Simple device facts are answered locally without sending them to an AI service.
         when (settingsPhrase) {
             "what time is it", "tell me the time", "current time", "what is the time",
-            "what s the time", "whats the time", "time now" ->
+            "whats the time", "time now" ->
                 return AgentAction.SpeakDeviceInfo("time")
-            "what date is it", "today s date", "todays date", "what is today s date",
+            "what date is it", "todays date", "what is todays date",
             "what day is it", "current date", "tell me the date", "date today" ->
                 return AgentAction.SpeakDeviceInfo("date")
             "battery level", "battery percentage", "battery status", "how much battery",
-            "what is my battery level", "what s my battery level", "battery remaining" ->
+            "what is my battery level", "whats my battery level", "battery remaining" ->
                 return AgentAction.SpeakDeviceInfo("battery")
         }
 
@@ -254,6 +254,7 @@ object ZenithCommandInterpreter {
 
     private fun normalizeCommand(value: String): String =
         value.lowercase(Locale.ROOT)
+            .replace(Regex("['’]"), "")
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
