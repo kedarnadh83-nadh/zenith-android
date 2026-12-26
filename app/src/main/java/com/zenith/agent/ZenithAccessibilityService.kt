@@ -11,6 +11,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
 import com.zenith.agent.safety.ZenithSafetyController
 
 class ZenithAccessibilityService : AccessibilityService() {
@@ -169,7 +170,7 @@ class ZenithAccessibilityService : AccessibilityService() {
     suspend fun scrollScreenAwait(direction: String): Boolean =
         kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             scrollScreen(direction) { success ->
-                if (continuation.isActive) continuation.resume(success)
+                if (continuation.isActive) continuation.resumeWith(Result.success(success))
             }
         }
 
