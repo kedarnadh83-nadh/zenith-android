@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -32,6 +33,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dotControl: TextView
     private lateinit var dotMic: TextView
     private var pulseAnim: ObjectAnimator? = null
+    private var uiReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -61,6 +64,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 22f
             setTextColor(Color.parseColor("#64748B"))
             setPadding(px(14), px(8), px(14), px(8))
+            isClickable = true
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -70,6 +74,7 @@ class MainActivity : AppCompatActivity() {
                 marginEnd = px(16)
             }
         }
+
         val centerStage = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -84,14 +89,14 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(px(236), px(236))
             clipChildren = false
             clipToPadding = false
-            setOnClickListener {
-                launchZenithVoice()
-                moveTaskToBack(true)
-            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onCircleTap() }
         }
 
         val halo = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(px(208), px(208), Gravity.CENTER)
+            isClickable = false
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#E8EEF6"))
@@ -101,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         val voiceCircle = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(px(156), px(156), Gravity.CENTER)
             elevation = 14f * dp
+            isClickable = false
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#EEF2F7"))
@@ -112,13 +118,13 @@ class MainActivity : AppCompatActivity() {
 
         val innerDot = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
+            isClickable = false
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#2563EB"))
             }
         }
         voiceCircle.addView(innerDot)
-
         circleStage.addView(halo)
         circleStage.addView(voiceCircle)
 
@@ -134,29 +140,15 @@ class MainActivity : AppCompatActivity() {
             interpolator = AccelerateDecelerateInterpolator()
             start()
         }
+
         setupStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, px(24), 0, 0)
         }
-        dotOverlay = miniDot("Overlay", dp) {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
-        }
-        dotControl = miniDot("Control", dp) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-        dotMic = miniDot("Mic", dp) {
-            val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                perms.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            ActivityCompat.requestPermissions(this, perms.toTypedArray(), 10)
-        }
+        dotOverlay = miniDot("Overlay", dp) { openOverlaySettings() }
+        dotControl = miniDot("Control", dp) { openAccessibilitySettings() }
+        dotMic = miniDot("Mic", dp) { requestMic() }
         setupStrip.addView(dotOverlay)
         setupStrip.addView(dotControl)
         setupStrip.addView(dotMic)
@@ -171,10 +163,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(px(22), px(22), px(22), px(28))
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
-                cornerRadii = floatArrayOf(
-                    26f * dp, 26f * dp, 26f * dp, 26f * dp,
-                    0f, 0f, 0f, 0f
-                )
+                cornerRadii = floatArrayOf(26f*dp,26f*dp,26f*dp,26f*dp,0f,0f,0f,0f)
                 setStroke(px(1), Color.parseColor("#E2E8F0"))
             }
             layoutParams = FrameLayout.LayoutParams(
@@ -184,11 +173,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        val urlInput = sheetField(
-            "Free AI API URL",
-            prefs.getString("api_url", "https://openai.com").orEmpty(),
-            dp
-        )
+        val urlInput = sheetField("Free AI API URL", prefs.getString("api_url", "https://openrouter.ai/api/v1/chat/completions").orEmpty(), dp)
         val keyInput = sheetField("Free API key", prefs.getString("api_key", "").orEmpty(), dp)
         val modelInput = sheetField("Model", prefs.getString("model", "gpt-4o-mini").orEmpty(), dp)
         val saveBtn = TextView(this).apply {
@@ -198,6 +183,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
             setPadding(0, px(12), 0, px(12))
+            isClickable = true
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1E293B"))
                 cornerRadius = 999f
@@ -209,6 +195,7 @@ class MainActivity : AppCompatActivity() {
                     .putString("model", modelInput.text.toString().trim().ifEmpty { "gpt-4o-mini" })
                     .apply()
                 sheet.visibility = View.GONE
+                Toast.makeText(this@MainActivity, "Saved", Toast.LENGTH_SHORT).show()
             }
         }
         listOf(urlInput, keyInput, modelInput, saveBtn).forEach { sheet.addView(it) }
@@ -221,10 +208,12 @@ class MainActivity : AppCompatActivity() {
         root.addView(drawerBtn)
         root.addView(sheet)
         setContentView(root)
+        uiReady = true
     }
+
     override fun onResume() {
         super.onResume()
-        refreshStatus()
+        if (uiReady) refreshStatus()
     }
 
     override fun onDestroy() {
@@ -232,16 +221,57 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun refreshStatus() {
-        val overlayOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(this)
-        } else true
+    private fun onCircleTap() {
+        val overlayOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val controlOk = ZenithAccessibilityService.instance != null
-        val micOk = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
 
+        when {
+            !overlayOk -> {
+                Toast.makeText(this, "Turn ON Overlay for Zenith", Toast.LENGTH_LONG).show()
+                openOverlaySettings()
+            }
+            !micOk -> {
+                Toast.makeText(this, "Allow Mic permission", Toast.LENGTH_LONG).show()
+                requestMic()
+            }
+            !controlOk -> {
+                Toast.makeText(this, "Turn ON Zenith in Accessibility", Toast.LENGTH_LONG).show()
+                openAccessibilitySettings()
+            }
+            else -> {
+                Toast.makeText(this, "Listening", Toast.LENGTH_SHORT).show()
+                launchZenithVoice()
+                moveTaskToBack(true)
+            }
+        }
+    }
+
+    private fun openOverlaySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        Toast.makeText(this, "Find Zenith and turn it ON", Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    private fun requestMic() {
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        ActivityCompat.requestPermissions(this, perms.toTypedArray(), 10)
+    }
+
+    private fun refreshStatus() {
+        val overlayOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        val controlOk = ZenithAccessibilityService.instance != null
+        val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         dotOverlay.setTextColor(Color.parseColor(if (overlayOk) "#2563EB" else "#94A3B8"))
         dotControl.setTextColor(Color.parseColor(if (controlOk) "#2563EB" else "#94A3B8"))
         dotMic.setTextColor(Color.parseColor(if (micOk) "#2563EB" else "#94A3B8"))
@@ -252,7 +282,8 @@ class MainActivity : AppCompatActivity() {
         TextView(this).apply {
             text = "• $label"
             textSize = 12f
-            setPadding((10 * dp).toInt(), (4 * dp).toInt(), (10 * dp).toInt(), (4 * dp).toInt())
+            isClickable = true
+            setPadding((10*dp).toInt(), (4*dp).toInt(), (10*dp).toInt(), (4*dp).toInt())
             setOnClickListener { onClick() }
         }
 
@@ -263,18 +294,16 @@ class MainActivity : AppCompatActivity() {
             textSize = 13.5f
             setHintTextColor(Color.parseColor("#94A3B8"))
             setTextColor(Color.parseColor("#0F172A"))
-            setPadding((14 * dp).toInt(), (11 * dp).toInt(), (14 * dp).toInt(), (11 * dp).toInt())
+            setPadding((14*dp).toInt(), (11*dp).toInt(), (14*dp).toInt(), (11*dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#F8FAFC"))
                 cornerRadius = 14f * dp
-                setStroke((1 * dp).toInt(), Color.parseColor("#CBD5E1"))
+                setStroke((1*dp).toInt(), Color.parseColor("#CBD5E1"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = (10 * dp).toInt()
-            }
+            ).apply { bottomMargin = (10*dp).toInt() }
         }
 
     private fun launchZenithVoice() {
