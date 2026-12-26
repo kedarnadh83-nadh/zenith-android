@@ -890,6 +890,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.OpenSettings,
             is AgentAction.OpenSystemPanel,
             is AgentAction.AdjustVolume,
+            is AgentAction.MediaControl,
             AgentAction.ReadScreen,
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
