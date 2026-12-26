@@ -25,6 +25,8 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class ZenithAgentEngine(private val context: Context) {
 
@@ -234,9 +236,11 @@ class ZenithAgentEngine(private val context: Context) {
 
                     ZenithOverlayService.updateStatus("Thinking")
                     val elements = service.readScreenElements()
-                    val screenshotB64 = if (elements.size < 3) captureBase64(service) else null
+                    val contextSummary = service.screenContextSummary(elements)
+                    // Use a screenshot only when the accessibility tree is too sparse.
+                    val screenshotB64 = if (elements.size < 5) captureBase64(service) else null
                     val action = callModelEndpoint(
-                        endpoint, apiKey, model, goal, elements, screenshotB64
+                        endpoint, apiKey, model, goal, contextSummary, elements, screenshotB64
                     )
 
                     if (action == null) {
@@ -289,19 +293,21 @@ class ZenithAgentEngine(private val context: Context) {
     }
 
     private fun captureBase64(service: ZenithAccessibilityService): String? {
+        val latch = CountDownLatch(1)
         var encoded: String? = null
-        val lock = Object()
-        synchronized(lock) {
-            service.captureVisualFallback { bmp ->
-                if (bmp != null) {
+        service.captureVisualFallback { bitmap ->
+            try {
+                if (bitmap != null) {
                     val out = ByteArrayOutputStream()
-                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out)
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out)
                     encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    bitmap.recycle()
                 }
-                synchronized(lock) { lock.notifyAll() }
+            } finally {
+                latch.countDown()
             }
-            lock.wait(2000L)
         }
+        latch.await(1800L, TimeUnit.MILLISECONDS)
         return encoded
     }
     private fun executeAction(
@@ -312,11 +318,11 @@ class ZenithAgentEngine(private val context: Context) {
         return when (action) {
             is AgentAction.Tap -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
+                if (!target.clickable || !target.enabled || target.password) return false
                 ZenithOverlayService.highlightBounds(target.bounds)
+                // Sensitive controls are never activated automatically.
                 if (service.isSensitiveLabel(target.label)) {
-                    ZenithOverlayService.promptConfirm(target.label) {
-                        service.tapBounds(target.bounds)
-                    }
+                    ZenithOverlayService.promptConfirm(target.label) {}
                     return false
                 }
                 service.tapBounds(target.bounds)
@@ -324,33 +330,31 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.Type -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
+                if (!target.editable || !target.enabled || target.password ||
+                    action.text.isBlank() || action.text.length > 500 ||
+                    service.isSensitiveLabel(target.label)
+                ) return false
                 ZenithOverlayService.highlightBounds(target.bounds)
                 service.typeIntoBounds(target.bounds, action.text)
-                true
             }
             is AgentAction.Scroll -> {
+                if (elements.none { it.scrollable }) return false
                 service.scrollScreen(action.direction)
                 true
             }
             is AgentAction.OpenApp -> {
                 val pm = context.packageManager
                 val pkg = pm.getInstalledApplications(0).firstOrNull {
-                    pm.getApplicationLabel(it).toString().contains(action.appName, ignoreCase = true)
-                }?.packageName
-                pkg?.let {
-                    pm.getLaunchIntentForPackage(it)?.let { launch ->
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(launch)
-                    }
-                }
+                    pm.getApplicationLabel(it).toString().equals(action.appName, ignoreCase = true)
+                }?.packageName ?: return false
+                val launch = pm.getLaunchIntentForPackage(pkg) ?: return false
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
                 true
             }
-            AgentAction.Back -> {
-                service.performGlobalAction(
-                    android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
-                )
-                true
-            }
+            AgentAction.Back -> service.performGlobalAction(
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+            )
             AgentAction.Home -> {
                 service.performGlobalAction(
                     android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
@@ -365,16 +369,25 @@ class ZenithAgentEngine(private val context: Context) {
         apiKey: String,
         model: String,
         goal: String,
+        contextSummary: String,
         elements: List<UiNodeItem>,
         screenshotB64: String?
     ): AgentAction? = runCatching {
         val listText = elements.joinToString("\n") {
-            "${it.id}: ${it.label} (clickable=${it.clickable}, editable=${it.editable})"
+            "${it.id}: ${it.label} (class=${it.className}, viewId=${it.viewId}, " +
+                "clickable=${it.clickable}, editable=${it.editable}, enabled=${it.enabled}, " +
+                "scrollable=${it.scrollable}, bounds=${it.bounds.flattenToString()})"
         }
         val prompt = buildString {
-            append("Goal: $goal\nScreen elements:\n$listText\n")
+            append("User goal: $goal\n")
+            append("Current screen context:\n$contextSummary\n")
+            append("Visible screen elements (IDs are valid only for this snapshot):\n$listText\n")
             append(
-                "Reply with JSON only: " +
+                "Choose one small next action based only on this screen. " +
+                    "Never invent an element ID. Tap only clickable=true items; type only into editable=true items. " +
+                    "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
+                    "or other irreversible actions. If the goal is complete, return done. " +
+                    "Return JSON only: " +
                     "{\"action\":\"tap|type|scroll|open_app|back|home|done\"," +
                     "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"summary\":\"Done\"}"
             )
@@ -417,13 +430,14 @@ class ZenithAgentEngine(private val context: Context) {
             .trim()
         val json = JSONObject(content)
         when (json.optString("action")) {
-            "tap" -> AgentAction.Tap(json.optInt("id"))
-            "type" -> AgentAction.Type(json.optInt("id"), json.optString("text"))
+            "tap" -> AgentAction.Tap(json.optInt("id", -1))
+            "type" -> AgentAction.Type(json.optInt("id", -1), json.optString("text"))
             "scroll" -> AgentAction.Scroll(json.optString("direction", "down"))
             "open_app" -> AgentAction.OpenApp(json.optString("app"))
             "back" -> AgentAction.Back
             "home" -> AgentAction.Home
-            else -> AgentAction.Done("Done")
+            "done" -> AgentAction.Done(json.optString("summary", "Done"))
+            else -> null
         }
     }.getOrNull()
 
