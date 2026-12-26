@@ -129,12 +129,23 @@ class ZenithCommandInterpreterTest {
                 listOf("YouTube", "Chrome")
             )
         )
+        assertEquals(
+            AgentAction.SearchInApp("YouTube", "Physics lectures"),
+            ZenithCommandInterpreter.parse(
+                "Search in the YouTube app for Physics lectures",
+                listOf("YouTube", "Chrome")
+            )
+        )
     }
 
     @Test
     fun minimizesCurrentAppForCloseCommands() {
         assertEquals(AgentAction.Home, ZenithCommandInterpreter.parse("close this app", emptyList()))
         assertEquals(AgentAction.Home, ZenithCommandInterpreter.parse("close YouTube", listOf("YouTube")))
+        assertEquals(
+            AgentAction.Home,
+            ZenithCommandInterpreter.parse("close the YouTube app", listOf("YouTube"))
+        )
     }
 
     @Test
@@ -146,6 +157,10 @@ class ZenithCommandInterpreterTest {
         assertEquals(
             AgentAction.OpenApp("Gmail"),
             ZenithCommandInterpreter.parse("open app Gmail", listOf("Gmail", "Calendar"))
+        )
+        assertEquals(
+            AgentAction.OpenApp("YouTube"),
+            ZenithCommandInterpreter.parse("Open the YouTube app", listOf("YouTube", "Chrome"))
         )
     }
 
