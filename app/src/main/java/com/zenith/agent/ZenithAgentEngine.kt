@@ -687,8 +687,12 @@ class ZenithAgentEngine(private val context: Context) {
                     .distinct()
                     .joinToString(". ")
                     .take(1400)
-                if (spokenText.isBlank()) false
-                else ZenithSpeechOutput(context).speak(spokenText)
+                if (spokenText.isBlank()) {
+                    false
+                } else {
+                    ZenithOverlayService.updateStatus("Reading")
+                    ZenithSpeechOutput(context).speak(spokenText)
+                }
             }
             is AgentAction.AdjustVolume -> withContext(Dispatchers.Main) {
                 val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
