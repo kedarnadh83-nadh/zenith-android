@@ -30,9 +30,13 @@ internal object ZenithUiTargetMatcher {
                 if (target.viewId.isNotBlank()) {
                     candidate.viewId == target.viewId
                 } else {
-                    candidate.viewId.isBlank() && candidate.bounds == target.bounds
+                    candidate.viewId.isBlank() && sameBounds(candidate.bounds, target.bounds)
                 }
         }
         return candidates.singleOrNull()
     }
+
+    private fun sameBounds(first: android.graphics.Rect, second: android.graphics.Rect): Boolean =
+        first.left == second.left && first.top == second.top &&
+            first.right == second.right && first.bottom == second.bottom
 }
