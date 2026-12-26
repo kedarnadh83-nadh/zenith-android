@@ -578,17 +578,6 @@ class ZenithAgentEngine(private val context: Context) {
         } finally {
             conn.disconnect()
         }
-        val json = JSONObject(content)
-        when (json.optString("action")) {
-            "tap" -> AgentAction.Tap(json.optInt("id", -1))
-            "type" -> AgentAction.Type(json.optInt("id", -1), json.optString("text"))
-            "scroll" -> AgentAction.Scroll(json.optString("direction", "down"))
-            "open_app" -> AgentAction.OpenApp(json.optString("app"))
-            "back" -> AgentAction.Back
-            "home" -> AgentAction.Home
-            "done" -> AgentAction.Done(json.optString("summary", "Done"))
-            else -> null
-        }
     }.getOrNull()
 
     fun stop() {
