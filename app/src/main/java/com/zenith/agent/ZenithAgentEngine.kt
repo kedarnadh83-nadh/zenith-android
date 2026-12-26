@@ -28,6 +28,8 @@ import java.net.URL
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import com.zenith.agent.safety.ZenithSafetyController
+import com.zenith.agent.safety.ZenithRecoveryManager
 
 class ZenithAgentEngine(private val context: Context) {
 
@@ -225,6 +227,7 @@ class ZenithAgentEngine(private val context: Context) {
                 }
 
                 var completed = false
+                val recovery = ZenithRecoveryManager(maxObservationRetries = 1)
                 for (step in 1..maxSteps) {
                     if (!sessionActive) {
                         finalStatus = "Paused"
@@ -274,7 +277,8 @@ class ZenithAgentEngine(private val context: Context) {
                     var verified = verifyAction(
                         service, action, elements, afterElements, beforeSignature, beforePackage
                     )
-                    if (!verified) {
+                    if (!verified && recovery.canRetryObservation()) {
+                        // Re-observe once; never replay the original action automatically.
                         delay(700L)
                         afterElements = withContext(Dispatchers.Main) {
                             service.readScreenElements()
@@ -284,9 +288,12 @@ class ZenithAgentEngine(private val context: Context) {
                         )
                     }
                     if (!verified) {
-                        finalStatus = "Retry"
+                        recovery.onActionFailed()
+                        finalStatus = "Paused"
+                        resumeListening = false
                         return@launch
                     }
+                    recovery.onActionVerified()
                 }
 
                 if (completed) {
@@ -377,10 +384,14 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.Type -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
-                if (!target.editable || !target.enabled || target.password ||
-                    action.text.isBlank() || action.text.length > 500 ||
-                    service.isSensitiveLabel(target.label)
-                ) return false
+                val typeSafety = ZenithSafetyController.evaluateType(
+                    target, action.text,
+                    withContext(Dispatchers.Main) { service.activePackageName() }
+                )
+                if (!typeSafety.allowed) {
+                    ZenithOverlayService.updateStatus("Paused")
+                    return false
+                }
                 val current = withContext(Dispatchers.Main) {
                     service.readScreenElements().firstOrNull {
                         it.id == target.id && it.bounds == target.bounds &&
@@ -406,6 +417,10 @@ class ZenithAgentEngine(private val context: Context) {
                 val match = pm.getInstalledApplications(0).firstOrNull {
                     pm.getApplicationLabel(it).toString().equals(action.appName, ignoreCase = true)
                 } ?: return false
+                if (!ZenithSafetyController.evaluateAppLaunch(match.packageName).allowed) {
+                    ZenithOverlayService.updateStatus("Paused")
+                    return false
+                }
                 val launch = pm.getLaunchIntentForPackage(match.packageName) ?: return false
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(launch) }.isSuccess
