@@ -349,7 +349,8 @@ class ZenithAgentEngine(private val context: Context) {
                     }
                     // Use a screenshot only when the accessibility tree is too sparse.
                     diagnosticStage = "capturing screen context"
-                    val screenshotB64 = if (elements.size < 5) captureBase64(service) else null
+                    val informativeNodes = elements.count { it.label.length >= 2 }
+                    val screenshotB64 = if (elements.size < 5 || informativeNodes < 3) captureBase64(service) else null
                     diagnosticStage = "sending request to AI"
                     val action = callModelEndpoint(
                         endpoint, apiKey, model, goal, conversationMemory.previousContext(),
@@ -481,7 +482,7 @@ class ZenithAgentEngine(private val context: Context) {
     private fun screenFingerprint(elements: List<UiNodeItem>): String =
         elements.joinToString("|") {
             "${it.packageName}:${it.label}:${it.bounds.flattenToString()}:" +
-                "${it.clickable}:${it.editable}:${it.selected}"
+                "${it.clickable}:${it.editable}:${it.selected}:${it.focused}:${it.checkable}:${it.checked}"
         }
 
     private suspend fun executeAction(
@@ -612,7 +613,8 @@ class ZenithAgentEngine(private val context: Context) {
         val listText = elements.joinToString("\n") {
             "${it.id}: ${it.label} (class=${it.className}, viewId=${it.viewId}, " +
                 "clickable=${it.clickable}, editable=${it.editable}, enabled=${it.enabled}, " +
-                "scrollable=${it.scrollable}, bounds=${it.bounds.flattenToString()})"
+                "scrollable=${it.scrollable}, selected=${it.selected}, focused=${it.focused}, " +
+                "checkable=${it.checkable}, checked=${it.checked}, bounds=${it.bounds.flattenToString()})"
         }
         val prompt = buildString {
             if (previousConversation.isNotBlank()) {
