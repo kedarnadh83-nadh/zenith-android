@@ -66,6 +66,18 @@ object ZenithCommandInterpreter {
         }
         if (settingsSection != null) return AgentAction.OpenSettings(settingsSection)
 
+        // Adjust media volume locally without opening settings or changing other audio streams.
+        when (settingsPhrase) {
+            "volume up", "increase volume", "turn volume up", "turn up volume", "raise volume" ->
+                return AgentAction.AdjustVolume("up")
+            "volume down", "decrease volume", "turn volume down", "turn down volume", "lower volume" ->
+                return AgentAction.AdjustVolume("down")
+            "mute volume", "mute media", "mute music" ->
+                return AgentAction.AdjustVolume("mute")
+            "unmute volume", "unmute media", "unmute music" ->
+                return AgentAction.AdjustVolume("unmute")
+        }
+
         // Dismiss an open Android system panel with Back; do not force-stop its underlying app.
         when (settingsPhrase) {
             "close notifications", "close notification panel", "close notification shade",
