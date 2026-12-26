@@ -17,7 +17,8 @@ internal object ZenithScreenContextBuilder {
         val selected: Boolean,
         val password: Boolean,
         val focused: Boolean,
-        val checkable: Boolean
+        val checkable: Boolean,
+        val metadata: String = ""
     )
 
     fun priority(node: Signals): Int {
@@ -45,6 +46,36 @@ internal object ZenithScreenContextBuilder {
             .sorted()
     }
 
+    fun inferScreenKind(nodes: List<Signals>): String {
+        val metadata = nodes.asSequence().filterNot { it.password }
+            .map { (it.label + " " + it.metadata).lowercase() }.joinToString(" ")
+        val hasEditable = nodes.any { it.editable && !it.password }
+        val hasScrollable = nodes.any { it.scrollable }
+        val dialogWords = listOf("confirm", "cancel", "allow", "deny", "discard")
+        val isDialog = dialogWords.any { metadata.contains(it) }
+        return when {
+            metadata.contains("search") || metadata.contains("query") -> "SEARCH"
+            isDialog -> "DIALOG_OR_CONFIRMATION"
+            hasEditable -> "FORM_OR_TEXT_ENTRY"
+            hasScrollable -> "SCROLLABLE_CONTENT"
+            else -> "GENERAL_CONTENT"
+        }
+    }
+
+    fun buildOverview(elements: List<UiNodeItem>): String {
+        val signals = elements.map {
+            Signals(it.label, it.clickable, it.editable, it.enabled, it.focusable,
+                it.scrollable, it.selected, it.password, it.focused, it.checkable,
+                "${it.viewId} ${it.className}")
+        }
+        val safe = signals.filterNot { it.password }
+        val kind = inferScreenKind(signals)
+        val interactive = safe.count { it.enabled && (it.clickable || it.editable) }
+        val focused = safe.firstOrNull { it.focused }?.label?.take(80) ?: "none"
+        return "Screen interpretation: $kind; visible=${elements.size}; interactive=$interactive; " +
+            "scrollable=${safe.count { it.scrollable }}; focused=$focused"
+    }
+
     fun buildElementList(elements: List<UiNodeItem>, limit: Int = DEFAULT_NODE_LIMIT): String {
         val signals = elements.map {
             Signals(
@@ -57,7 +88,8 @@ internal object ZenithScreenContextBuilder {
                 selected = it.selected,
                 password = it.password,
                 focused = it.focused,
-                checkable = it.checkable
+                checkable = it.checkable,
+                metadata = "${it.viewId} ${it.className}"
             )
         }
         val selected = selectIndices(signals, limit)
