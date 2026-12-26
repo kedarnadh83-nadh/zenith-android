@@ -76,6 +76,19 @@ object ZenithCommandInterpreter {
             )
         ) return AgentAction.TakeScreenshot
 
+        // Simple device facts are answered locally without sending them to an AI service.
+        when (settingsPhrase) {
+            "what time is it", "tell me the time", "current time", "what is the time",
+            "what's the time", "whats the time", "time now" ->
+                return AgentAction.SpeakDeviceInfo("time")
+            "what date is it", "today's date", "todays date", "what is today's date",
+            "what day is it", "current date", "tell me the date", "date today" ->
+                return AgentAction.SpeakDeviceInfo("date")
+            "battery level", "battery percentage", "battery status", "how much battery",
+            "what is my battery level", "what's my battery level", "battery remaining" ->
+                return AgentAction.SpeakDeviceInfo("battery")
+        }
+
         // Screen reading is explicitly user-triggered and speaks only visible, non-password text.
         if (settingsPhrase in setOf(
                 "read screen", "read this screen", "read whats on screen",
