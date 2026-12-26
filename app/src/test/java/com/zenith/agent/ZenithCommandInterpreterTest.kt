@@ -129,6 +129,20 @@ class ZenithCommandInterpreterTest {
                 listOf("YouTube", "Chrome")
             )
         )
+        assertEquals(
+            AgentAction.SearchInApp("YouTube", "Physics lectures"),
+            ZenithCommandInterpreter.parse(
+                "Open YouTube, then search for Physics lectures",
+                listOf("YouTube", "Chrome")
+            )
+        )
+        assertEquals(
+            AgentAction.SearchInApp("Chrome", "Telangana exam timetable"),
+            ZenithCommandInterpreter.parse(
+                "Launch Chrome then find Telangana exam timetable",
+                listOf("Chrome", "YouTube")
+            )
+        )
     }
 
     @Test
