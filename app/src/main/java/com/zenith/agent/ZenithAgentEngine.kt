@@ -692,6 +692,31 @@ class ZenithAgentEngine(private val context: Context) {
                     android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT
                 )
             }
+            is AgentAction.SpeakDeviceInfo -> {
+                val spoken = when (action.kind) {
+                    "time" -> "The time is " + java.text.DateFormat.getTimeInstance(
+                        java.text.DateFormat.SHORT, Locale.getDefault()
+                    ).format(java.util.Date())
+                    "date" -> "Today is " + java.text.DateFormat.getDateInstance(
+                        java.text.DateFormat.FULL, Locale.getDefault()
+                    ).format(java.util.Date())
+                    "battery" -> {
+                        val battery = context.registerReceiver(
+                            null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                        )
+                        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+                        if (level >= 0 && scale > 0) {
+                            "Battery level is ${(level * 100) / scale} percent."
+                        } else {
+                            "I couldn't read the battery level right now."
+                        }
+                    }
+                    else -> return false
+                }
+                ZenithOverlayService.updateStatus("Speaking")
+                ZenithSpeechOutput(context).speak(spoken)
+            }
             AgentAction.ReadScreen -> {
                 val spokenText = elements.asSequence()
                     .filter { !it.password && !service.isSensitiveLabel(it.label) }
@@ -909,6 +934,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.OpenSystemPanel,
             is AgentAction.AdjustVolume,
             is AgentAction.MediaControl,
+            is AgentAction.SpeakDeviceInfo,
             AgentAction.ReadScreen,
             AgentAction.TakeScreenshot -> true
             is AgentAction.ComposeSms,
