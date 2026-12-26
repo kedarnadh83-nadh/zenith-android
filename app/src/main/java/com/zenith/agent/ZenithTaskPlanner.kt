@@ -60,6 +60,8 @@ class ZenithTaskPlanner(
         AgentAction.Back -> "Navigated back"
         AgentAction.Home -> "Navigated to Home"
         AgentAction.Submit -> "Submitted the focused text field"
+        is AgentAction.TypeFocused -> "Dictated text into the focused field"
+        is AgentAction.Search -> "Searched for ${action.query.take(60)}"
         is AgentAction.Done -> "Task marked complete"
     }
 }
