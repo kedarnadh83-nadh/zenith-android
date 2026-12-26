@@ -12,7 +12,7 @@ internal object ZenithTypingVerifier {
         val password: Boolean
     )
 
-    fun wasTypedIntoFocusedField(fields: List<Field>, text: String): Boolean {
+    fun wasTypedIntoFields(fields: List<Field>, text: String): Boolean {
         if (text.isBlank()) return false
         return fields.any { field ->
             field.editable &&
@@ -22,8 +22,8 @@ internal object ZenithTypingVerifier {
         }
     }
 
-    fun wasTypedIntoFocusedField(elements: List<UiNodeItem>, text: String): Boolean =
-        wasTypedIntoFocusedField(
+    fun wasTypedIntoUiNodes(elements: List<UiNodeItem>, text: String): Boolean =
+        wasTypedIntoFields(
             elements.map { Field(it.label, it.editable, it.focused, it.password) },
             text
         )
