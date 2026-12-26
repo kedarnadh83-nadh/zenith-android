@@ -294,6 +294,15 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun parsesMediaVolumeCommands() {
+        assertEquals(AgentAction.AdjustVolume("up"), ZenithCommandInterpreter.parse("volume up", emptyList()))
+        assertEquals(AgentAction.AdjustVolume("up"), ZenithCommandInterpreter.parse("Hey Zenith, increase volume", emptyList()))
+        assertEquals(AgentAction.AdjustVolume("down"), ZenithCommandInterpreter.parse("turn volume down", emptyList()))
+        assertEquals(AgentAction.AdjustVolume("mute"), ZenithCommandInterpreter.parse("mute media", emptyList()))
+        assertEquals(AgentAction.AdjustVolume("unmute"), ZenithCommandInterpreter.parse("unmute volume", emptyList()))
+    }
+
+    @Test
     fun acceptsNaturalAppLaunchPhrasing() {
         assertEquals(
             AgentAction.OpenApp("YouTube"),
