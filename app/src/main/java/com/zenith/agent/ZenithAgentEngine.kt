@@ -134,8 +134,12 @@ class ZenithAgentEngine(private val context: Context) {
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            // ZENITH commands are currently tuned for Indian English recognition.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // Give complete spoken commands a little more time before finalizing them.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
@@ -203,7 +207,8 @@ class ZenithAgentEngine(private val context: Context) {
         taskJob?.cancel()
         taskJob = scope.launch {
             var finalStatus = "Done"
-            var resumeListening = false
+            // Keep the user-initiated session alive after each task outcome.
+            var resumeListening = true
             var diagnosticStage = "starting"
             try {
                 diagnosticStage = "checking internet"
@@ -278,7 +283,7 @@ class ZenithAgentEngine(private val context: Context) {
 
                     // Wait for Android and the target app to process the action,
                     // then inspect the screen again before asking the AI for another step.
-                    delay(if (action is AgentAction.OpenApp) 1400L else 650L)
+                    delay(if (action is AgentAction.OpenApp) 1000L else 400L)
                     var afterElements = withContext(Dispatchers.Main) {
                         service.readScreenElements()
                     }
@@ -287,7 +292,7 @@ class ZenithAgentEngine(private val context: Context) {
                     )
                     if (!verified && recovery.canRetryObservation()) {
                         // Re-observe once; never replay the original action automatically.
-                        delay(700L)
+                        delay(400L)
                         afterElements = withContext(Dispatchers.Main) {
                             service.readScreenElements()
                         }
@@ -298,7 +303,8 @@ class ZenithAgentEngine(private val context: Context) {
                     if (!verified) {
                         recovery.onActionFailed()
                         finalStatus = "Paused"
-                        resumeListening = false
+                        // Do not replay a failed action; resume listening for a fresh instruction.
+                        resumeListening = true
                         return@launch
                     }
                     recovery.onActionVerified()
@@ -371,7 +377,7 @@ class ZenithAgentEngine(private val context: Context) {
                 latch.countDown()
             }
         }
-        latch.await(1800L, TimeUnit.MILLISECONDS)
+        latch.await(1000L, TimeUnit.MILLISECONDS)
         return encoded
     }
     private fun screenFingerprint(elements: List<UiNodeItem>): String =
@@ -513,7 +519,8 @@ class ZenithAgentEngine(private val context: Context) {
             append("Current screen context:\n$contextSummary\n")
             append("Visible screen elements (IDs are valid only for this snapshot):\n$listText\n")
             append(
-                "Choose one small next action based only on this screen. " +
+                "Interpret the user goal literally and preserve the requested app or target. " +
+                    "Choose one small next action based only on this screen. " +
                     "Never invent an element ID. Tap only clickable=true items; type only into editable=true items. " +
                     "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
                     "or other irreversible actions. If the goal is complete, return done. " +
@@ -538,6 +545,8 @@ class ZenithAgentEngine(private val context: Context) {
         }
         val body = JSONObject().apply {
             put("model", model)
+            put("temperature", 0.1)
+            put("max_tokens", 160)
             put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", userContent)))
         }
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
