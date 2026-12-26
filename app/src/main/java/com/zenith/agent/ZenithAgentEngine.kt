@@ -289,8 +289,12 @@ class ZenithAgentEngine(private val context: Context) {
                     }
                 }
 
-                if (completed || finalStatus == "Done") {
+                if (completed) {
                     finalStatus = "Done"
+                    resumeListening = true
+                } else if (finalStatus == "Done") {
+                    // Reaching the step limit is not proof that the requested task finished.
+                    finalStatus = "Retry"
                     resumeListening = true
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
