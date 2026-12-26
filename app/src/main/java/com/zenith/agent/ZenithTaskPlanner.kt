@@ -63,6 +63,7 @@ class ZenithTaskPlanner(
         is AgentAction.AdjustVolume -> "Adjusted media volume: ${action.command}"
         is AgentAction.MediaControl -> "Controlled media playback: ${action.command}"
         AgentAction.ReadScreen -> "Read visible screen text aloud"
+        AgentAction.TakeScreenshot -> "Captured a system screenshot"
         AgentAction.Back -> "Navigated back"
         AgentAction.Home -> "Navigated to Home"
         AgentAction.Submit -> "Submitted the focused text field"
