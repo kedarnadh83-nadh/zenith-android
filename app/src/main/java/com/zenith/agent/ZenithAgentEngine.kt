@@ -636,10 +636,9 @@ class ZenithAgentEngine(private val context: Context) {
                     return false
                 }
                 val current = withContext(Dispatchers.Main) {
-                    service.readScreenElements().firstOrNull {
-                        it.id == target.id && it.bounds == target.bounds &&
-                            it.label == target.label && it.clickable && it.enabled
-                    }
+                    ZenithUiTargetMatcher.findTapTarget(
+                        target, service.readScreenElements()
+                    )
                 } ?: return false
                 ZenithOverlayService.highlightBounds(current.bounds)
                 withContext(Dispatchers.Main) { service.tapBoundsAwait(current.bounds) }
@@ -655,10 +654,9 @@ class ZenithAgentEngine(private val context: Context) {
                     return false
                 }
                 val current = withContext(Dispatchers.Main) {
-                    service.readScreenElements().firstOrNull {
-                        it.id == target.id && it.bounds == target.bounds &&
-                            it.label == target.label && it.editable && it.enabled && !it.password
-                    }
+                    ZenithUiTargetMatcher.findEditableTarget(
+                        target, service.readScreenElements()
+                    )
                 } ?: return false
                 ZenithOverlayService.highlightBounds(current.bounds)
                 withContext(Dispatchers.Main) {
