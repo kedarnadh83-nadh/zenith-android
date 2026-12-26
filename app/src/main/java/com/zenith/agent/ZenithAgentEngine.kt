@@ -675,6 +675,18 @@ class ZenithAgentEngine(private val context: Context) {
                     runCatching { context.startActivity(settingsIntent) }.isSuccess
                 }
             }
+            is AgentAction.AdjustVolume -> withContext(Dispatchers.Main) {
+                val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
+                    as? android.media.AudioManager ?: return@withContext false
+                when (action.command) {
+                    "up" -> audioManager.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, 0)
+                    "down" -> audioManager.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, 0)
+                    "mute" -> audioManager.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, 0)
+                    "unmute" -> audioManager.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, 0)
+                    else -> return@withContext false
+                }
+                true
+            }
             is AgentAction.OpenSystemPanel -> withContext(Dispatchers.Main) {
                 when (action.panel) {
                     "notifications" -> service.performGlobalAction(
@@ -835,6 +847,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.Scroll,
             is AgentAction.OpenSettings,
             is AgentAction.OpenSystemPanel,
+            is AgentAction.AdjustVolume,
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
             AgentAction.Back,
