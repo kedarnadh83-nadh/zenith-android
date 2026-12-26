@@ -50,7 +50,9 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     fun isProtectedScreen(): Boolean {
-        val pkg = rootInActiveWindow?.packageName?.toString()?.lowercase() ?: return false
+        val root = rootInActiveWindow ?: return true
+        val pkg = root.packageName?.toString()?.lowercase().orEmpty()
+        if (pkg.isBlank()) return true
         return PROTECTED_PACKAGES.any { pkg.startsWith(it) } ||
             ZenithSafetyController.isProtectedPackage(pkg)
     }
