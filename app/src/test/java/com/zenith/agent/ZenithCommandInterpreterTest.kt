@@ -8,8 +8,8 @@ class ZenithCommandInterpreterTest {
 
     @Test
     fun searchNeverTargetsAnOrdinaryFocusedTextField() {
-        assertNull(ZenithSearchMatcher.score("EditText focused compose message"))
-        assertNull(ZenithSearchMatcher.score("comment input field"))
+        assertEquals(0, ZenithSearchMatcher.score("EditText focused compose message"))
+        assertEquals(0, ZenithSearchMatcher.score("comment input field"))
         assertEquals(100, ZenithSearchMatcher.score("Search messages EditText"))
         assertEquals(100, ZenithSearchMatcher.score("com.example:id/search_src_text"))
         assertEquals(80, ZenithSearchMatcher.score("query input"))
