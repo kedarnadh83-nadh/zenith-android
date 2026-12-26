@@ -365,12 +365,11 @@ class ZenithAgentEngine(private val context: Context) {
         return when (action) {
             is AgentAction.Tap -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
-                if (!target.clickable || !target.enabled || target.password ||
-                    service.isSensitiveLabel(target.label)
-                ) {
-                    if (service.isSensitiveLabel(target.label)) {
-                        ZenithOverlayService.promptConfirm(target.label) {}
-                    }
+                val tapSafety = ZenithSafetyController.evaluateTap(
+                    target, withContext(Dispatchers.Main) { service.activePackageName() }
+                )
+                if (!tapSafety.allowed) {
+                    ZenithOverlayService.updateStatus("Paused")
                     return false
                 }
                 val current = withContext(Dispatchers.Main) {
