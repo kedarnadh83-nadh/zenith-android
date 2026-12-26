@@ -96,4 +96,16 @@ class ZenithScreenContextBuilderTest {
         assertEquals("GENERAL_CONTENT", ZenithScreenContextBuilder.inferScreenKind(signals))
     }
 
+    @Test
+    fun mapsControlCoordinatesToClearScreenRegions() {
+        assertEquals("top-start", ZenithScreenContextBuilder.positionHint(0.1f, 0.1f))
+        assertEquals("middle-center", ZenithScreenContextBuilder.positionHint(0.5f, 0.5f))
+        assertEquals("bottom-end", ZenithScreenContextBuilder.positionHint(0.9f, 0.9f))
+    }
+
+    @Test
+    fun clampsRegionClassificationAtScreenEdges() {
+        assertEquals("top-start", ZenithScreenContextBuilder.positionHint(-0.2f, -0.1f))
+        assertEquals("bottom-end", ZenithScreenContextBuilder.positionHint(1.2f, 1.1f))
+    }
 }
