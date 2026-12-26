@@ -73,4 +73,29 @@ class ZenithCommandInterpreterTest {
         )
     }
 
+    @Test
+    fun messageCommandOpensOnlyAValidatedSmsDraftAction() {
+        assertEquals(
+            AgentAction.ComposeSms("+919876543210", "Hello, how are you?"),
+            ZenithCommandInterpreter.parse(
+                "Send message to +91 98765 43210 saying Hello, how are you?",
+                emptyList()
+            )
+        )
+        assertEquals(
+            AgentAction.ComposeSms("9876543210", "I will call you later."),
+            ZenithCommandInterpreter.parse(
+                "message 9876543210 saying I will call you later.",
+                emptyList()
+            )
+        )
+    }
+
+    @Test
+    fun rejectsSmsCommandsWithInvalidNumbersOrMissingMessage() {
+        assertNull(ZenithCommandInterpreter.parse("message 123 saying hello", emptyList()))
+        assertNull(ZenithCommandInterpreter.parse("message 9876543210", emptyList()))
+        assertNull(ZenithCommandInterpreter.parse("message 123456789012345678 saying hello", emptyList()))
+    }
+
 }
