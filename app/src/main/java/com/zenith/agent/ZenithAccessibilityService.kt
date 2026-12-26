@@ -207,6 +207,12 @@ class ZenithAccessibilityService : AccessibilityService() {
     fun typeIntoBounds(rect: Rect, text: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val target = findEditableAt(root, rect) ?: return false
+        // Some apps expose editable search boxes that are not marked clickable.
+        // Explicitly focus the field before setting text so the input action is reliable.
+        if (!target.isFocused) {
+            val focused = target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            if (!focused) target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
