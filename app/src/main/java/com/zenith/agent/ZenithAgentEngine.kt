@@ -315,9 +315,12 @@ class ZenithAgentEngine(private val context: Context) {
                     error.message?.startsWith("AI model or endpoint not found") == true -> "Check model/URL"
                     error.message?.startsWith("AI rate limit") == true -> "AI rate limited"
                     error.message?.startsWith("AI server error") == true -> "AI server error"
+                    error.message?.startsWith("AI request failed (") == true ->
+                        error.message!!.substringBefore(":").take(40)
+                    error is org.json.JSONException -> "AI response invalid"
                     error is java.net.SocketTimeoutException -> "AI timeout"
                     error is java.net.UnknownHostException -> "AI network error"
-                    else -> "AI request failed"
+                    else -> "AI error: ${error.javaClass.simpleName}".take(40)
                 }
                 resumeListening = true
             } finally {
