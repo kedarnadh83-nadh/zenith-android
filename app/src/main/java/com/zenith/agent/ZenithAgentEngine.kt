@@ -643,6 +643,35 @@ class ZenithAgentEngine(private val context: Context) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(launch) }.isSuccess
             }
+            is AgentAction.SearchInApp -> {
+                if (action.appName.isBlank() || action.appName.length > 80 ||
+                    action.query.isBlank() || action.query.length > 300
+                ) return false
+                val match = installedApps.findByLabel(action.appName) ?: return false
+                if (!ZenithSafetyController.evaluateAppLaunch(match.packageName).allowed) {
+                    ZenithOverlayService.updateStatus("Paused")
+                    return false
+                }
+                val launch = context.packageManager.getLaunchIntentForPackage(match.packageName) ?: return false
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val launched = withContext(Dispatchers.Main) {
+                    runCatching { context.startActivity(launch) }.isSuccess
+                }
+                if (!launched) return false
+                delay(900L)
+                val activePackage = withContext(Dispatchers.Main) {
+                    service.activePackageName()
+                }
+                if (activePackage != match.packageName) return false
+                val protected = withContext(Dispatchers.Main) { service.isProtectedScreen() }
+                if (protected) {
+                    ZenithOverlayService.updateStatus("Paused")
+                    return false
+                }
+                withContext(Dispatchers.Main) {
+                    service.searchInCurrentApp(action.query)
+                }
+            }
             AgentAction.Back -> withContext(Dispatchers.Main) {
                 service.performGlobalAction(
                     android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
@@ -721,6 +750,20 @@ class ZenithAgentEngine(private val context: Context) {
                 }
                 val screenChanged = screenFingerprint(after) != beforeSignature
                 screenChanged && (queryVisible || newResultsVisible)
+            }
+            is AgentAction.SearchInApp -> {
+                val appInfo = installedApps.findByLabel(action.appName)
+                val activePackage = withContext(Dispatchers.Main) {
+                    service.activePackageName()
+                }
+                val queryVisible = after.any {
+                    !it.password && it.label.contains(action.query.take(80), ignoreCase = true)
+                }
+                val newResultsVisible = after.any { item ->
+                    before.none { old -> old.label == item.label && old.bounds == item.bounds }
+                }
+                appInfo != null && activePackage == appInfo.packageName &&
+                    (queryVisible || newResultsVisible)
             }
             is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
                 val currentPackage = service.activePackageName()
