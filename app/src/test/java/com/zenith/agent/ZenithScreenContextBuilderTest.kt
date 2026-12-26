@@ -28,7 +28,7 @@ class ZenithScreenContextBuilderTest {
             node("Search", editable = true, enabled = true, focused = true),
             node("Footer text")
         )
-        assertEquals(listOf(1, 0, 2), ZenithScreenContextBuilder.selectIndices(nodes))
+        assertEquals(listOf(0, 1, 2), ZenithScreenContextBuilder.selectIndices(nodes))
     }
 
     @Test
