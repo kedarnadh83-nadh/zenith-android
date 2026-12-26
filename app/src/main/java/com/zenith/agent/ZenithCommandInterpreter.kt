@@ -47,7 +47,7 @@ object ZenithCommandInterpreter {
         // Common two-part request: opening an app and searching it can be routed locally.
         // SearchInApp performs launch, foreground verification, search, and result verification.
         val openThenSearch = Regex(
-            "^(?:please )?(?:open|launch|start)\\s+(.+?)\\s+and\\s+(?:search|find)\\s+(?:for\\s+)?(.+)$",
+            "^(?:please )?(?:open|launch|start)\\s+(.+?)\\s+(?:and|then|,\\s*then)\\s+(?:search|find)\\s+(?:for\\s+)?(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(raw)
         if (openThenSearch != null) {
