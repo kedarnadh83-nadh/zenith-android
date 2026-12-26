@@ -16,6 +16,49 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun verifiesDictatedTextOnlyInTheFocusedEditableNonPasswordField() {
+        val text = "Hello there"
+        assertEquals(
+            true,
+            ZenithTypingVerifier.wasTypedIntoFocusedField(
+                listOf(ZenithTypingVerifier.Field("Hello there", true, true, false)),
+                text
+            )
+        )
+        assertEquals(
+            false,
+            ZenithTypingVerifier.wasTypedIntoFocusedField(
+                listOf(ZenithTypingVerifier.Field("Hello there", true, false, false)),
+                text
+            )
+        )
+        assertEquals(
+            false,
+            ZenithTypingVerifier.wasTypedIntoFocusedField(
+                listOf(ZenithTypingVerifier.Field("Hello there", false, true, false)),
+                text
+            )
+        )
+        assertEquals(
+            false,
+            ZenithTypingVerifier.wasTypedIntoFocusedField(
+                listOf(ZenithTypingVerifier.Field("Hello there", true, true, true)),
+                text
+            )
+        )
+        assertEquals(
+            false,
+            ZenithTypingVerifier.wasTypedIntoFocusedField(
+                listOf(
+                    ZenithTypingVerifier.Field("Hello there", false, false, false),
+                    ZenithTypingVerifier.Field("Unrelated field", true, true, false)
+                ),
+                text
+            )
+        )
+    }
+
+    @Test
     fun recognizesBackAndHomeCommands() {
         assertEquals(AgentAction.Back, ZenithCommandInterpreter.parse("Go back", emptyList()))
         assertEquals(AgentAction.Home, ZenithCommandInterpreter.parse("go to home screen", emptyList()))
