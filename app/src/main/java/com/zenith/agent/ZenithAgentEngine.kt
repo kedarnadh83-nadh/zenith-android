@@ -489,7 +489,7 @@ class ZenithAgentEngine(private val context: Context) {
         contextSummary: String,
         elements: List<UiNodeItem>,
         screenshotB64: String?
-    ): AgentAction? = runCatching {
+    ): AgentAction? {
         val listText = elements.joinToString("\n") {
             "${it.id}: ${it.label} (class=${it.className}, viewId=${it.viewId}, " +
                 "clickable=${it.clickable}, editable=${it.editable}, enabled=${it.enabled}, " +
@@ -578,7 +578,7 @@ class ZenithAgentEngine(private val context: Context) {
         } finally {
             conn.disconnect()
         }
-    }.getOrNull()
+    }
 
     fun stop() {
         sessionActive = false
