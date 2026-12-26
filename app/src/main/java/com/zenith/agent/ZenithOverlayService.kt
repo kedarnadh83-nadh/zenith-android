@@ -17,13 +17,22 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.animation.ObjectAnimator
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 
+/**
+ * ZENITH's minimal floating status indicator.
+ *
+ * The pill is deliberately display-only: no buttons, text fields, or
+ * confirmation controls are placed over other apps. Sensitive actions
+ * remain paused by the agent instead of being approved from the overlay.
+ */
 class ZenithOverlayService : Service() {
 
     companion object {
@@ -35,24 +44,31 @@ class ZenithOverlayService : Service() {
         private var active: ZenithOverlayService? = null
 
         fun updateStatus(text: String) {
-            active?.mainHandler?.post { active?.statusLabel?.text = text }
+            active?.mainHandler?.post { active?.renderStatus(text) }
         }
 
         fun highlightBounds(rect: Rect) {
             active?.mainHandler?.post { active?.highlightView?.showRect(rect) }
         }
 
+        /**
+         * Sensitive actions are never approved by the floating pill.
+         * The callback is intentionally not invoked.
+         */
         fun promptConfirm(label: String, onApprove: () -> Unit) {
-            active?.mainHandler?.post { active?.showConfirmAction(label, onApprove) }
+            active?.mainHandler?.post {
+                active?.renderStatus("Paused")
+            }
         }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private lateinit var wm: WindowManager
+    private lateinit var windowManager: WindowManager
     private var pillView: LinearLayout? = null
     private var statusLabel: TextView? = null
-    private var confirmBtn: TextView? = null
+    private var statusDot: View? = null
     private var highlightView: HighlightRingView? = null
+    private var listeningPulse: ObjectAnimator? = null
     private var engine: ZenithAgentEngine? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -60,10 +76,10 @@ class ZenithOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         active = this
-        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         startForegroundCompat()
         attachHighlightLayer()
-        attachTopCenterPill()
+        attachStatusPill()
         engine = ZenithAgentEngine(this)
     }
 
@@ -79,22 +95,28 @@ class ZenithOverlayService : Service() {
 
     override fun onDestroy() {
         engine?.stop()
-        pillView?.let { runCatching { wm.removeView(it) } }
-        highlightView?.let { runCatching { wm.removeView(it) } }
+        listeningPulse?.cancel()
+        pillView?.let { runCatching { windowManager.removeView(it) } }
+        highlightView?.let { runCatching { windowManager.removeView(it) } }
+        pillView = null
+        highlightView = null
+        statusLabel = null
+        statusDot = null
         active = null
         super.onDestroy()
     }
 
     private fun overlayType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else
+        } else {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
+        }
 
     private fun attachHighlightLayer() {
         val ring = HighlightRingView(this)
-        val lp = WindowManager.LayoutParams(
+        val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             overlayType(),
@@ -103,142 +125,162 @@ class ZenithOverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
-        wm.addView(ring, lp)
+        windowManager.addView(ring, params)
         highlightView = ring
     }
 
-    private fun attachTopCenterPill() {
-        val dp = resources.displayMetrics.density
+    private fun attachStatusPill() {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((14 * dp).toInt(), (7 * dp).toInt(), (10 * dp).toInt(), (7 * dp).toInt())
+            setPadding(dp(15), dp(9), dp(15), dp(9))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E6121417"))
-                cornerRadius = 999f
-                setStroke((1 * dp).toInt(), Color.parseColor("#44FFFFFF"))
+                setColor(Color.argb(242, 20, 27, 40))
+                cornerRadius = dp(30).toFloat()
+                setStroke(dp(1), Color.argb(55, 255, 255, 255))
             }
+            elevation = dp(8).toFloat()
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = "ZENITH status"
         }
 
         val dot = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams((7 * dp).toInt(), (7 * dp).toInt()).apply {
-                marginEnd = (8 * dp).toInt()
+            layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply {
+                marginEnd = dp(9)
             }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#E5E7EB"))
+                setColor(Color.rgb(96, 165, 250))
             }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
         val label = TextView(this).apply {
             text = "Listening"
             setTextColor(Color.WHITE)
-            textSize = 12.5f
-            setOnClickListener { engine?.listenByVoice() }
-        }
-
-        val confirm = TextView(this).apply {
-            visibility = View.GONE
-            setTextColor(Color.parseColor("#FDE047"))
             textSize = 12f
-            setPadding((10 * dp).toInt(), 0, (4 * dp).toInt(), 0)
-        }
-
-        val stopBtn = TextView(this).apply {
-            text = "Stop"
-            setTextColor(Color.parseColor("#D4D4D8"))
-            textSize = 12f
-            setPadding((12 * dp).toInt(), 0, (4 * dp).toInt(), 0)
-            setOnClickListener {
-                engine?.stop()
-                stopSelf()
-            }
+            letterSpacing = 0.015f
+            includeFontPadding = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
 
         container.addView(dot)
         container.addView(label)
-        container.addView(confirm)
-        container.addView(stopBtn)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = (36 * dp).toInt()
+            y = safeTopInset() + dp(8)
         }
 
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
-        container.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startX = params.x
-                    startY = params.y
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (event.rawX - downX).toInt()
-                    params.y = startY + (event.rawY - downY).toInt()
-                    wm.updateViewLayout(container, params)
-                    true
-                }
-                else -> false
-            }
-        }
-
-        wm.addView(container, params)
+        windowManager.addView(container, params)
         pillView = container
         statusLabel = label
-        confirmBtn = confirm
+        statusDot = dot
+        renderStatus("Listening")
     }
 
-    private fun showConfirmAction(label: String, onApprove: () -> Unit) {
-        statusLabel?.text = "Confirm \"$label\""
-        confirmBtn?.apply {
-            text = "Allow"
-            visibility = View.VISIBLE
-            setOnClickListener {
-                visibility = View.GONE
-                onApprove()
+    /**
+     * Position below system status/cutout safe area rather than using a
+     * fixed y-coordinate that can overlap different camera layouts.
+     */
+    private fun safeTopInset(): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return runCatching {
+                val insets = windowManager.currentWindowMetrics.windowInsets
+                insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+                ).top
+            }.getOrDefault(statusBarHeight())
+        }
+        return statusBarHeight()
+    }
+
+    private fun statusBarHeight(): Int {
+        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else {
+            (24 * resources.displayMetrics.density).toInt()
+        }
+    }
+
+    private fun renderStatus(rawStatus: String) {
+        val status = when (rawStatus.trim().lowercase()) {
+            "listening" -> "Listening"
+            "thinking" -> "Thinking"
+            "done" -> "Done"
+            "paused", "pause" -> "Paused"
+            "offline" -> "Offline"
+            "allow mic" -> "Allow mic"
+            "connect ai" -> "Connect AI"
+            "enable access" -> "Enable access"
+            "retry" -> "Retry"
+            else -> rawStatus.trim().ifEmpty { "Listening" }
+        }
+
+        statusLabel?.text = status
+        val dotColor = when (status) {
+            "Listening" -> Color.rgb(96, 165, 250)
+            "Thinking" -> Color.rgb(196, 181, 253)
+            "Done" -> Color.rgb(74, 222, 128)
+            "Paused", "Offline", "Allow mic", "Connect AI", "Enable access", "Retry" ->
+                Color.rgb(251, 191, 36)
+            else -> Color.rgb(148, 163, 184)
+        }
+        (statusDot?.background as? GradientDrawable)?.setColor(dotColor)
+
+        if (status == "Listening") {
+            if (listeningPulse == null) {
+                listeningPulse = ObjectAnimator.ofFloat(statusDot, View.ALPHA, 0.45f, 1f).apply {
+                    duration = 850L
+                    repeatCount = ObjectAnimator.INFINITE
+                    repeatMode = ObjectAnimator.REVERSE
+                    interpolator = AccelerateDecelerateInterpolator()
+                    start()
+                }
             }
+        } else {
+            listeningPulse?.cancel()
+            listeningPulse = null
+            statusDot?.alpha = 1f
         }
     }
 
     private fun startForegroundCompat() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
+            val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Zenith Active Pill",
+                "ZENITH voice session",
                 NotificationManager.IMPORTANCE_LOW
             )
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(ch)
+                .createNotificationChannel(channel)
         }
-        val note: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Zenith")
-            .setContentText("Listening")
+            .setContentTitle("ZENITH is active")
+            .setContentText("Voice session running")
             .setOngoing(true)
             .build()
-        startForeground(101, note)
+        startForeground(101, notification)
     }
 
     private class HighlightRingView(context: Context) : View(context) {
         private var target: Rect? = null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E5E7EB")
+            color = Color.argb(220, 96, 165, 250)
             style = Paint.Style.STROKE
-            strokeWidth = 5f
+            strokeWidth = 4f * context.resources.displayMetrics.density
         }
         private val clearTask = Runnable {
             target = null
@@ -249,19 +291,20 @@ class ZenithOverlayService : Service() {
             target = Rect(rect)
             invalidate()
             removeCallbacks(clearTask)
-            postDelayed(clearTask, 1200L)
+            postDelayed(clearTask, 1300L)
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val r = target ?: return
+            val bounds = target ?: return
+            val density = resources.displayMetrics.density
             canvas.drawRoundRect(
-                r.left.toFloat() - 6f,
-                r.top.toFloat() - 6f,
-                r.right.toFloat() + 6f,
-                r.bottom.toFloat() + 6f,
-                18f,
-                18f,
+                bounds.left.toFloat() - 6f * density,
+                bounds.top.toFloat() - 6f * density,
+                bounds.right.toFloat() + 6f * density,
+                bounds.bottom.toFloat() + 6f * density,
+                14f * density,
+                14f * density,
                 paint
             )
         }
