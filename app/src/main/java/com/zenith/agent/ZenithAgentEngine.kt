@@ -667,7 +667,6 @@ class ZenithAgentEngine(private val context: Context) {
                     "sound" -> android.provider.Settings.ACTION_SOUND_SETTINGS
                     "location" -> android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS
                     "apps" -> android.provider.Settings.ACTION_APPLICATION_SETTINGS
-                    "notifications" -> android.provider.Settings.ACTION_NOTIFICATION_SETTINGS
                     "security" -> android.provider.Settings.ACTION_SECURITY_SETTINGS
                     else -> return false
                 }
@@ -872,7 +871,7 @@ class ZenithAgentEngine(private val context: Context) {
                     "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
                     "or other irreversible actions. If the goal is complete, return done. " +
                     "For requests to open Android system settings, use open_settings with a supported section " +
-                    "(wifi, bluetooth, display, sound, location, apps, notifications, security, or general). " +
+                    "(wifi, bluetooth, display, sound, location, apps, security, or general). " +
                     "Opening a settings page is allowed; changing a setting requires the user's direct action. " +
                     "Return JSON only: " +
                     "{\"action\":\"tap|type|scroll|open_app|open_settings|back|home|submit|done\"," +
