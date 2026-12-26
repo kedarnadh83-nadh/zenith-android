@@ -871,9 +871,12 @@ class ZenithAgentEngine(private val context: Context) {
                     "Do not say done until search results or the requested destination are visibly present. " +
                     "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
                     "or other irreversible actions. If the goal is complete, return done. " +
+                    "For requests to open Android system settings, use open_settings with a supported section " +
+                    "(wifi, bluetooth, display, sound, location, apps, notifications, security, or general). " +
+                    "Opening a settings page is allowed; changing a setting requires the user's direct action. " +
                     "Return JSON only: " +
-                    "{\"action\":\"tap|type|scroll|open_app|back|home|submit|done\"," +
-                    "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"summary\":\"Done\"}"
+                    "{\"action\":\"tap|type|scroll|open_app|open_settings|back|home|submit|done\"," +
+                    "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"section\":\"wifi\",\"summary\":\"Done\"}"
             )
         }
         val userContent: Any = if (screenshotB64 != null) {
