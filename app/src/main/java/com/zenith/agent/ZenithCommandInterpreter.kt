@@ -3,24 +3,36 @@ package com.zenith.agent
 import java.util.Locale
 
 /**
- * Fast, deterministic interpretation for unambiguous phone-navigation commands.
- * Complex or uncertain language is deliberately left for the AI planner.
+ * Fast local command routing. It preserves dictated text exactly and leaves
+ * uncertain or multi-step requests to the AI planner.
  */
 object ZenithCommandInterpreter {
 
     fun parse(spoken: String, installedAppLabels: List<String>): AgentAction? {
-        val phrase = spoken.trim().lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        if (phrase.isEmpty()) return null
+        val raw = spoken.trim()
+        if (raw.isEmpty()) return null
 
-        if (phrase in setOf("back", "go back", "previous screen", "return to previous screen")) {
-            return AgentAction.Back
+        // Preserve the user's original casing and punctuation for dictated text.
+        extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
+            return AgentAction.TypeFocused(it)
         }
-        if (phrase in setOf("home", "go home", "go to home screen", "open home screen")) {
-            return AgentAction.Home
+        extractPayload(raw, listOf("search for", "search", "find"))?.let {
+            return AgentAction.Search(it)
         }
+
+        val phrase = normalizeCommand(raw)
+        if (phrase in setOf(
+                "back", "go back", "previous screen", "return to previous screen"
+            )
+        ) return AgentAction.Back
+
+        if (phrase in setOf(
+                "home", "go home", "go to home screen", "open home screen",
+                "close", "close app", "close this app", "close current app",
+                "minimize app", "minimise app"
+            )
+        ) return AgentAction.Home
+
         if (phrase in setOf("scroll down", "swipe down", "move down")) {
             return AgentAction.Scroll("down")
         }
@@ -28,9 +40,11 @@ object ZenithCommandInterpreter {
             return AgentAction.Scroll("up")
         }
 
-        val appQuery = Regex("^(open|launch|start|go to)\\s+(.+)$")
-            .matchEntire(phrase)?.groupValues?.get(2) ?: return null
-        val wanted = canonicalAppName(normalizeAppName(appQuery))
+        val appQuery = Regex(
+            "^(?:please )?(?:open|launch|start|go to)\\s+(?:app )?(.+?)(?: please)?$"
+        ).matchEntire(phrase)?.groupValues?.get(1) ?: return null
+
+        val wanted = canonicalAppName(normalizeAppName(appQuery.removePrefix("the ")))
         if (wanted.isEmpty()) return null
 
         val exactMatch = installedAppLabels.firstOrNull { label ->
@@ -38,6 +52,23 @@ object ZenithCommandInterpreter {
         }
         return exactMatch?.let { AgentAction.OpenApp(it) }
     }
+
+    private fun extractPayload(raw: String, prefixes: List<String>): String? {
+        for (prefix in prefixes.sortedByDescending { it.length }) {
+            val match = Regex(
+                "^" + Regex.escape(prefix) + "\\s+(.+)$",
+                RegexOption.IGNORE_CASE
+            ).matchEntire(raw) ?: continue
+            return match.groupValues[1].trim().takeIf { it.isNotBlank() && it.length <= 500 }
+        }
+        return null
+    }
+
+    private fun normalizeCommand(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
 
     private fun normalizeAppName(value: String): String =
         value.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
