@@ -12,6 +12,21 @@ object ZenithCommandInterpreter {
         val raw = spoken.trim()
         if (raw.isEmpty()) return null
 
+        // Message commands only prepare an SMS draft; they never send it.
+        val messageMatch = Regex(
+            "^(?:(?:please )?send )?(?:a )?(?:message|text|sms)\\s+(?:to\\s+)?(\\+?[0-9][0-9\\s().-]{5,}[0-9])\\s+(?:saying|that says|with message)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(raw)
+        if (messageMatch != null) {
+            val rawNumber = messageMatch.groupValues[1]
+            val digits = rawNumber.filter { it.isDigit() }
+            val phone = (if (rawNumber.trimStart().startsWith("+")) "+" else "") + digits
+            val message = messageMatch.groupValues[2].trim()
+            if (digits.length in 7..15 && message.isNotBlank() && message.length <= 500) {
+                return AgentAction.ComposeSms(phone, message)
+            }
+        }
+
         // Preserve the user's original casing and punctuation for dictated text.
         extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
             return AgentAction.TypeFocused(it)
