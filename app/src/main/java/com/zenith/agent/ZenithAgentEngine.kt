@@ -448,7 +448,7 @@ class ZenithAgentEngine(private val context: Context) {
                         recovery.recordFailedAction(actionKey)
                         val canReplan = recovery.onActionFailed()
                         if (canReplan) {
-                            val fresh = withContext(Dispatchers.Main) {
+                            withContext(Dispatchers.Main) {
                                 service.readScreenElements()
                             }
                             conversationMemory.addAssistantResult(
