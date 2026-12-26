@@ -279,6 +279,18 @@ class ZenithCommandInterpreterTest {
             AgentAction.OpenSystemPanel("recents"),
             ZenithCommandInterpreter.parse("open recent apps panel", emptyList())
         )
+        assertEquals(
+            AgentAction.Back,
+            ZenithCommandInterpreter.parse("close notifications", emptyList())
+        )
+        assertEquals(
+            AgentAction.Back,
+            ZenithCommandInterpreter.parse("dismiss quick settings", emptyList())
+        )
+        assertEquals(
+            AgentAction.Back,
+            ZenithCommandInterpreter.parse("close app switcher", emptyList())
+        )
     }
 
     @Test
