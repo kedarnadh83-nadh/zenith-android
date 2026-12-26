@@ -675,6 +675,17 @@ class ZenithAgentEngine(private val context: Context) {
                     runCatching { context.startActivity(settingsIntent) }.isSuccess
                 }
             }
+            is AgentAction.OpenSystemPanel -> withContext(Dispatchers.Main) {
+                when (action.panel) {
+                    "notifications" -> service.performGlobalAction(
+                        android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                    )
+                    "quick_settings" -> service.performGlobalAction(
+                        android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+                    )
+                    else -> false
+                }
+            }
             is AgentAction.SearchInApp -> {
                 if (action.appName.isBlank() || action.appName.length > 80 ||
                     action.query.isBlank() || action.query.length > 300
@@ -820,6 +831,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.Tap,
             is AgentAction.Scroll,
             is AgentAction.OpenSettings,
+            is AgentAction.OpenSystemPanel,
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
             AgentAction.Back,
@@ -942,6 +954,7 @@ class ZenithAgentEngine(private val context: Context) {
                 "scroll" -> AgentAction.Scroll(json.optString("direction", "down"))
                 "open_app" -> AgentAction.OpenApp(json.optString("app"))
                 "open_settings" -> AgentAction.OpenSettings(json.optString("section"))
+                "open_panel" -> AgentAction.OpenSystemPanel(json.optString("panel"))
                 "back" -> AgentAction.Back
                 "home" -> AgentAction.Home
                 "submit" -> AgentAction.Submit
