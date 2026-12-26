@@ -74,6 +74,10 @@ object ZenithCommandInterpreter {
             "open quick settings", "show quick settings", "open quick settings panel",
             "show quick settings panel" ->
                 return AgentAction.OpenSystemPanel("quick_settings")
+            "open recent apps", "show recent apps", "open recent apps screen",
+            "show recent apps screen", "open app switcher", "show app switcher",
+            "open recent apps panel" ->
+                return AgentAction.OpenSystemPanel("recents")
         }
 
         // Preserve the user's original casing and punctuation for dictated text.
