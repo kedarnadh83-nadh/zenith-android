@@ -536,7 +536,7 @@ class ZenithAgentEngine(private val context: Context) {
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
         }
-        try {
+        return try {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val responseCode = conn.responseCode
             val responseStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
