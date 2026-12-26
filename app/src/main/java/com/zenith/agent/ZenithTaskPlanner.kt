@@ -59,6 +59,7 @@ class ZenithTaskPlanner(
         is AgentAction.OpenApp -> "Opened app ${action.appName}"
         AgentAction.Back -> "Navigated back"
         AgentAction.Home -> "Navigated to Home"
+        AgentAction.Submit -> "Submitted the focused text field"
         is AgentAction.Done -> "Task marked complete"
     }
 }
