@@ -33,5 +33,7 @@ sealed class AgentAction {
     object Back : AgentAction()
     object Home : AgentAction()
     object Submit : AgentAction()
+    data class TypeFocused(val text: String) : AgentAction()
+    data class Search(val query: String) : AgentAction()
     data class Done(val summary: String) : AgentAction()
 }
