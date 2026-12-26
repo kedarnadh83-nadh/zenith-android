@@ -46,6 +46,7 @@ class ZenithSpeechOutput(context: Context) {
                 }
 
                 continuation.invokeOnCancellation {
+                    activeStop = null
                     runCatching { tts?.stop() }
                     runCatching { tts?.shutdown() }
                 }
