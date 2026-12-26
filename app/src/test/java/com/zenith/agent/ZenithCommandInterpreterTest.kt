@@ -108,6 +108,30 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun routesOpenThenSearchAsOneLocalAppTask() {
+        assertEquals(
+            AgentAction.SearchInApp("YouTube", "Physics lectures for intermediate"),
+            ZenithCommandInterpreter.parse(
+                "Open YouTube and search for Physics lectures for intermediate",
+                listOf("YouTube", "Chrome")
+            )
+        )
+        assertEquals(
+            AgentAction.SearchInApp("Chrome", "Telangana board exam timetable"),
+            ZenithCommandInterpreter.parse(
+                "Please launch the Chrome app and find Telangana board exam timetable",
+                listOf("Chrome", "YouTube")
+            )
+        )
+        assertNull(
+            ZenithCommandInterpreter.parse(
+                "Open UnknownApp and search for physics",
+                listOf("YouTube", "Chrome")
+            )
+        )
+    }
+
+    @Test
     fun routesSearchToTheNamedInstalledAppAndPreservesTheQuery() {
         assertEquals(
             AgentAction.SearchInApp("YouTube", "Physics lectures for intermediate"),
