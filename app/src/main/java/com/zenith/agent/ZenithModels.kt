@@ -19,7 +19,10 @@ data class UiNodeItem(
     val focusable: Boolean = false,
     val scrollable: Boolean = false,
     val selected: Boolean = false,
-    val password: Boolean = false
+    val password: Boolean = false,
+    val focused: Boolean = false,
+    val checkable: Boolean = false,
+    val checked: Boolean = false
 )
 
 sealed class AgentAction {
