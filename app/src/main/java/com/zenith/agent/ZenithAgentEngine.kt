@@ -405,7 +405,8 @@ class ZenithAgentEngine(private val context: Context) {
                     ZenithOverlayService.updateStatus("Thinking")
                     val elements = withContext(Dispatchers.Main) { service.readScreenElements() }
                     val contextSummary = withContext(Dispatchers.Main) {
-                        service.screenContextSummary(elements)
+                        service.screenContextSummary(elements) + "\n" +
+                            ZenithScreenContextBuilder.buildOverview(elements)
                     }
                     // Use a screenshot only when the accessibility tree is too sparse.
                     diagnosticStage = "capturing screen context"
