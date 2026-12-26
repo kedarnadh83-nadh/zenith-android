@@ -1,0 +1,77 @@
+package com.zenith.agent
+
+/**
+ * Chooses the most useful visible nodes for the AI prompt while preserving
+ * their original accessibility IDs and visual reading order.
+ */
+internal object ZenithScreenContextBuilder {
+    const val DEFAULT_NODE_LIMIT = 55
+
+    data class Signals(
+        val label: String,
+        val clickable: Boolean,
+        val editable: Boolean,
+        val enabled: Boolean,
+        val focusable: Boolean,
+        val scrollable: Boolean,
+        val selected: Boolean,
+        val password: Boolean,
+        val focused: Boolean,
+        val checkable: Boolean
+    )
+
+    fun priority(node: Signals): Int {
+        if (node.password) return Int.MIN_VALUE
+        val hasAction = node.clickable || node.editable || node.scrollable
+        if (node.label.isBlank() && !hasAction) return 0
+        var score = if (node.label.isNotBlank()) 10 else 0
+        if (node.enabled) score += 3
+        if (node.focusable) score += 5
+        if (node.scrollable) score += 12
+        if (node.checkable) score += 14
+        if (node.selected) score += 18
+        if (node.clickable) score += 28
+        if (node.editable) score += 42
+        if (node.focused) score += 50
+        return score
+    }
+
+    fun selectIndices(nodes: List<Signals>, limit: Int = DEFAULT_NODE_LIMIT): List<Int> {
+        if (limit <= 0 || nodes.isEmpty()) return emptyList()
+        return nodes.indices
+            .filter { priority(nodes[it]) > 0 }
+            .sortedWith(compareByDescending<Int> { priority(nodes[it]) }.thenBy { it })
+            .take(limit)
+            .sorted()
+    }
+
+    fun buildElementList(elements: List<UiNodeItem>, limit: Int = DEFAULT_NODE_LIMIT): String {
+        val signals = elements.map {
+            Signals(
+                label = it.label,
+                clickable = it.clickable,
+                editable = it.editable,
+                enabled = it.enabled,
+                focusable = it.focusable,
+                scrollable = it.scrollable,
+                selected = it.selected,
+                password = it.password,
+                focused = it.focused,
+                checkable = it.checkable
+            )
+        }
+        val selected = selectIndices(signals, limit)
+        return buildString {
+            append("Prioritized visible elements: ${selected.size} of ${elements.size} (password fields excluded)\n")
+            selected.forEach { index ->
+                val node = elements[index]
+                append(
+                    "${node.id}: ${node.label} (class=${node.className}, viewId=${node.viewId}, " +
+                        "clickable=${node.clickable}, editable=${node.editable}, enabled=${node.enabled}, " +
+                        "scrollable=${node.scrollable}, selected=${node.selected}, focused=${node.focused}, " +
+                        "checkable=${node.checkable}, checked=${node.checked}, bounds=${node.bounds.flattenToString()})\n"
+                )
+            }
+        }
+    }
+}
