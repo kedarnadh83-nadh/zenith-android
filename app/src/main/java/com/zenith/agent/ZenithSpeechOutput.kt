@@ -17,6 +17,17 @@ import kotlin.coroutines.resume
 class ZenithSpeechOutput(context: Context) {
     private val appContext = context.applicationContext
 
+    companion object {
+        @Volatile private var activeStop: (() -> Unit)? = null
+
+        /** Stops the current explicit read-aloud session, if one is active. */
+        fun stopActive(): Boolean {
+            val stop = activeStop ?: return false
+            stop.invoke()
+            return true
+        }
+    }
+
     suspend fun speak(text: String): Boolean {
         val safeText = text.trim().take(1400)
         if (safeText.isBlank()) return false
@@ -28,6 +39,7 @@ class ZenithSpeechOutput(context: Context) {
 
                 fun finish(success: Boolean) {
                     if (!finished.compareAndSet(false, true)) return
+                    activeStop = null
                     runCatching { tts?.stop() }
                     runCatching { tts?.shutdown() }
                     if (continuation.isActive) continuation.resume(success)
@@ -38,6 +50,7 @@ class ZenithSpeechOutput(context: Context) {
                     runCatching { tts?.shutdown() }
                 }
 
+                activeStop = { finish(true) }
                 tts = TextToSpeech(appContext) { status ->
                     val engine = tts
                     if (!continuation.isActive) {
