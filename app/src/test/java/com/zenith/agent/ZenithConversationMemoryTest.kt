@@ -1,7 +1,7 @@
 package com.zenith.agent
 
 import org.junit.Assert.assertEquals
-import org.junit.AssertFalse
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,8 +29,8 @@ class ZenithConversationMemoryTest {
 
         val context = memory.previousContext()
         assertFalse(context.contains("123456789"))
-        assertTrue(context.contains("next com"))
-        assertEquals(0, memory.previousContext().length.let { if (it < 0) 1 else 0 })
+        assertTrue(context.contains("ZENITH: first re"))
+        assertFalse(context.contains("next com"))
     }
 
     @Test
