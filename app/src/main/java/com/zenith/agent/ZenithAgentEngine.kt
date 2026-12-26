@@ -976,6 +976,8 @@ class ZenithAgentEngine(private val context: Context) {
                     "Do not skip a requested step, restart a completed step, or report done while any part remains. " +
                     "Choose one small next action based only on this screen. " +
                     "Never invent an element ID. Tap only clickable=true items; type only into editable=true items. " +
+                    "When labels repeat, use each element's position hint, viewId, class, and nearby visible context " +
+                    "to distinguish the exact intended control; if the target remains ambiguous, do not guess or tap. " +
                     "For search/find/look-up goals: identify search inputs using their label, hint, viewId, and class; " +
                     "prefer an editable field whose metadata contains search or query. Type the exact query directly " +
                     "into an editable search field (the device will focus it); tap a separate search control only if needed. " +
