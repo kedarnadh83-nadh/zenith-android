@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -229,14 +230,16 @@ class ZenithAgentEngine(private val context: Context) {
                         finalStatus = "Paused"
                         return@launch
                     }
-                    if (service.isProtectedScreen()) {
+                    if (withContext(Dispatchers.Main) { service.isProtectedScreen() }) {
                         finalStatus = "Paused"
                         return@launch
                     }
 
                     ZenithOverlayService.updateStatus("Thinking")
-                    val elements = service.readScreenElements()
-                    val contextSummary = service.screenContextSummary(elements)
+                    val elements = withContext(Dispatchers.Main) { service.readScreenElements() }
+                    val contextSummary = withContext(Dispatchers.Main) {
+                        service.screenContextSummary(elements)
+                    }
                     // Use a screenshot only when the accessibility tree is too sparse.
                     val screenshotB64 = if (elements.size < 5) captureBase64(service) else null
                     val action = callModelEndpoint(
@@ -252,11 +255,35 @@ class ZenithAgentEngine(private val context: Context) {
                         completed = true
                         break
                     }
+
+                    val beforeSignature = screenFingerprint(elements)
                     if (!executeAction(service, elements, action)) {
                         finalStatus = "Paused"
                         return@launch
                     }
-                    delay(750L)
+
+                    // Wait for Android and the target app to process the action,
+                    // then inspect the screen again before asking the AI for another step.
+                    delay(if (action is AgentAction.OpenApp) 1400L else 650L)
+                    var afterElements = withContext(Dispatchers.Main) {
+                        service.readScreenElements()
+                    }
+                    var verified = verifyAction(
+                        service, action, elements, afterElements, beforeSignature
+                    )
+                    if (!verified) {
+                        delay(700L)
+                        afterElements = withContext(Dispatchers.Main) {
+                            service.readScreenElements()
+                        }
+                        verified = verifyAction(
+                            service, action, elements, afterElements, beforeSignature
+                        )
+                    }
+                    if (!verified) {
+                        finalStatus = "Retry"
+                        return@launch
+                    }
                 }
 
                 if (completed || finalStatus == "Done") {
@@ -310,7 +337,13 @@ class ZenithAgentEngine(private val context: Context) {
         latch.await(1800L, TimeUnit.MILLISECONDS)
         return encoded
     }
-    private fun executeAction(
+    private fun screenFingerprint(elements: List<UiNodeItem>): String =
+        elements.joinToString("|") {
+            "${it.packageName}:${it.label}:${it.bounds.flattenToString()}:" +
+                "${it.clickable}:${it.editable}:${it.selected}"
+        }
+
+    private suspend fun executeAction(
         service: ZenithAccessibilityService,
         elements: List<UiNodeItem>,
         action: AgentAction
@@ -318,15 +351,22 @@ class ZenithAgentEngine(private val context: Context) {
         return when (action) {
             is AgentAction.Tap -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
-                if (!target.clickable || !target.enabled || target.password) return false
-                ZenithOverlayService.highlightBounds(target.bounds)
-                // Sensitive controls are never activated automatically.
-                if (service.isSensitiveLabel(target.label)) {
-                    ZenithOverlayService.promptConfirm(target.label) {}
+                if (!target.clickable || !target.enabled || target.password ||
+                    service.isSensitiveLabel(target.label)
+                ) {
+                    if (service.isSensitiveLabel(target.label)) {
+                        ZenithOverlayService.promptConfirm(target.label) {}
+                    }
                     return false
                 }
-                service.tapBounds(target.bounds)
-                true
+                val current = withContext(Dispatchers.Main) {
+                    service.readScreenElements().firstOrNull {
+                        it.id == target.id && it.bounds == target.bounds &&
+                            it.label == target.label && it.clickable && it.enabled
+                    }
+                } ?: return false
+                ZenithOverlayService.highlightBounds(current.bounds)
+                withContext(Dispatchers.Main) { service.tapBoundsAwait(current.bounds) }
             }
             is AgentAction.Type -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
@@ -334,33 +374,69 @@ class ZenithAgentEngine(private val context: Context) {
                     action.text.isBlank() || action.text.length > 500 ||
                     service.isSensitiveLabel(target.label)
                 ) return false
-                ZenithOverlayService.highlightBounds(target.bounds)
-                service.typeIntoBounds(target.bounds, action.text)
+                val current = withContext(Dispatchers.Main) {
+                    service.readScreenElements().firstOrNull {
+                        it.id == target.id && it.bounds == target.bounds &&
+                            it.label == target.label && it.editable && it.enabled && !it.password
+                    }
+                } ?: return false
+                ZenithOverlayService.highlightBounds(current.bounds)
+                withContext(Dispatchers.Main) {
+                    service.typeIntoBounds(current.bounds, action.text)
+                }
             }
             is AgentAction.Scroll -> {
-                if (elements.none { it.scrollable }) return false
-                service.scrollScreen(action.direction)
-                true
+                if (action.direction !in setOf("up", "down")) return false
+                val hasScrollable = withContext(Dispatchers.Main) {
+                    service.readScreenElements().any { it.scrollable }
+                }
+                if (!hasScrollable) return false
+                withContext(Dispatchers.Main) { service.scrollScreenAwait(action.direction) }
             }
             is AgentAction.OpenApp -> {
+                if (action.appName.isBlank() || action.appName.length > 80) return false
                 val pm = context.packageManager
-                val pkg = pm.getInstalledApplications(0).firstOrNull {
+                val match = pm.getInstalledApplications(0).firstOrNull {
                     pm.getApplicationLabel(it).toString().equals(action.appName, ignoreCase = true)
-                }?.packageName ?: return false
-                val launch = pm.getLaunchIntentForPackage(pkg) ?: return false
+                } ?: return false
+                val launch = pm.getLaunchIntentForPackage(match.packageName) ?: return false
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-                true
+                runCatching { context.startActivity(launch) }.isSuccess
             }
-            AgentAction.Back -> service.performGlobalAction(
-                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
-            )
-            AgentAction.Home -> {
+            AgentAction.Back -> withContext(Dispatchers.Main) {
+                service.performGlobalAction(
+                    android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+                )
+            }
+            AgentAction.Home -> withContext(Dispatchers.Main) {
                 service.performGlobalAction(
                     android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
                 )
-                false
             }
+            is AgentAction.Done -> true
+        }
+    }
+
+    private suspend fun verifyAction(
+        service: ZenithAccessibilityService,
+        action: AgentAction,
+        before: List<UiNodeItem>,
+        after: List<UiNodeItem>,
+        beforeSignature: String
+    ): Boolean {
+        return when (action) {
+            is AgentAction.Type -> after.any {
+                !it.password && it.label.contains(action.text, ignoreCase = true)
+            }
+            is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
+                val currentPackage = service.activePackageName()
+                currentPackage.isNotBlank() &&
+                    currentPackage != before.firstOrNull()?.packageName
+            }
+            is AgentAction.Tap,
+            is AgentAction.Scroll,
+            AgentAction.Back,
+            AgentAction.Home -> screenFingerprint(after) != beforeSignature
             is AgentAction.Done -> true
         }
     }
