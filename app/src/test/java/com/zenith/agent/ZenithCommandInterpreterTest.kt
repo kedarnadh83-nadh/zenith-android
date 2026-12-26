@@ -187,6 +187,42 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun acceptsExplicitZenithWakeNameBeforeCommands() {
+        assertEquals(
+            AgentAction.OpenApp("YouTube"),
+            ZenithCommandInterpreter.parse(
+                "Hey Zenith, open YouTube",
+                listOf("YouTube", "Chrome")
+            )
+        )
+        assertEquals(
+            AgentAction.SearchInApp("YouTube", "Physics lectures"),
+            ZenithCommandInterpreter.parse(
+                "Zenith, search YouTube for Physics lectures",
+                listOf("YouTube", "Chrome")
+            )
+        )
+        assertEquals(
+            AgentAction.ComposeSmsToContact("Rahul", "I will call you later"),
+            ZenithCommandInterpreter.parse(
+                "Okay Zenith, message Rahul saying I will call you later",
+                emptyList()
+            )
+        )
+    }
+
+    @Test
+    fun doesNotRemoveZenithFromDictatedText() {
+        assertEquals(
+            AgentAction.TypeFocused("Zenith is my assistant"),
+            ZenithCommandInterpreter.parse(
+                "type Zenith is my assistant",
+                emptyList()
+            )
+        )
+    }
+
+    @Test
     fun acceptsNaturalAppLaunchPhrasing() {
         assertEquals(
             AgentAction.OpenApp("YouTube"),
