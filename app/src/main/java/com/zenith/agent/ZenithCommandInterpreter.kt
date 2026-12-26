@@ -69,6 +69,13 @@ object ZenithCommandInterpreter {
         }
         if (settingsSection != null) return AgentAction.OpenSettings(settingsSection)
 
+        // Native screenshot capture is explicitly user-triggered through Android's system UI.
+        if (settingsPhrase in setOf(
+                "screenshot", "take screenshot", "take a screenshot", "capture screenshot",
+                "capture a screenshot", "take screen shot", "capture screen"
+            )
+        ) return AgentAction.TakeScreenshot
+
         // Screen reading is explicitly user-triggered and speaks only visible, non-password text.
         if (settingsPhrase in setOf(
                 "read screen", "read this screen", "read whats on screen",
