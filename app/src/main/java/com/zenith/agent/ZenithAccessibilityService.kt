@@ -191,7 +191,7 @@ class ZenithAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         val target = findFocusedEditable(root) ?: return false
         if (!target.isEnabled || target.isPassword) return false
-        return target.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+        return target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
     }
 
     private fun findFocusedEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
