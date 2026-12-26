@@ -60,7 +60,6 @@ object ZenithCommandInterpreter {
             "sound", "audio", "volume" -> "sound"
             "location" -> "location"
             "apps", "applications" -> "apps"
-            "notifications", "notification" -> "notifications"
             "security" -> "security"
             "general" -> "general"
             else -> null
