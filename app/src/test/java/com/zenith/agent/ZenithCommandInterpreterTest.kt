@@ -20,35 +20,35 @@ class ZenithCommandInterpreterTest {
         val text = "Hello there"
         assertEquals(
             true,
-            ZenithTypingVerifier.wasTypedIntoFocusedField(
+            ZenithTypingVerifier.wasTypedIntoFields(
                 listOf(ZenithTypingVerifier.Field("Hello there", true, true, false)),
                 text
             )
         )
         assertEquals(
             false,
-            ZenithTypingVerifier.wasTypedIntoFocusedField(
+            ZenithTypingVerifier.wasTypedIntoFields(
                 listOf(ZenithTypingVerifier.Field("Hello there", true, false, false)),
                 text
             )
         )
         assertEquals(
             false,
-            ZenithTypingVerifier.wasTypedIntoFocusedField(
+            ZenithTypingVerifier.wasTypedIntoFields(
                 listOf(ZenithTypingVerifier.Field("Hello there", false, true, false)),
                 text
             )
         )
         assertEquals(
             false,
-            ZenithTypingVerifier.wasTypedIntoFocusedField(
+            ZenithTypingVerifier.wasTypedIntoFields(
                 listOf(ZenithTypingVerifier.Field("Hello there", true, true, true)),
                 text
             )
         )
         assertEquals(
             false,
-            ZenithTypingVerifier.wasTypedIntoFocusedField(
+            ZenithTypingVerifier.wasTypedIntoFields(
                 listOf(
                     ZenithTypingVerifier.Field("Hello there", false, false, false),
                     ZenithTypingVerifier.Field("Unrelated field", true, true, false)
