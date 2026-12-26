@@ -572,6 +572,9 @@ class ZenithAgentEngine(private val context: Context) {
                     android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
                 )
             }
+            AgentAction.Submit -> withContext(Dispatchers.Main) {
+                service.submitFocusedTextField()
+            }
             is AgentAction.Done -> true
         }
     }
@@ -595,7 +598,8 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.Tap,
             is AgentAction.Scroll,
             AgentAction.Back,
-            AgentAction.Home -> screenFingerprint(after) != beforeSignature
+            AgentAction.Home,
+            AgentAction.Submit -> screenFingerprint(after) != beforeSignature
             is AgentAction.Done -> true
         }
     }
@@ -631,7 +635,10 @@ class ZenithAgentEngine(private val context: Context) {
                 "Interpret the user goal literally and preserve the requested app or target. " +
                     "Choose one small next action based only on this screen. " +
                     "Never invent an element ID. Tap only clickable=true items; type only into editable=true items. " +
-                    "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
+                    "For search/find/look-up goals: tap the visible search field if needed, type the exact query, " +
+                    "then use submit to press the focused field's keyboard action (or tap a visible Search button). " +
+                    "Do not say done until search results or the requested destination are visibly present. " +
+                    "Never type into password fields. Do not perform payments, purchases, sending, deletion, "
                     "or other irreversible actions. If the goal is complete, return done. " +
                     "Return JSON only: " +
                     "{\"action\":\"tap|type|scroll|open_app|back|home|done\"," +
@@ -703,6 +710,7 @@ class ZenithAgentEngine(private val context: Context) {
                 "open_app" -> AgentAction.OpenApp(json.optString("app"))
                 "back" -> AgentAction.Back
                 "home" -> AgentAction.Home
+                "submit" -> AgentAction.Submit
                 "done" -> AgentAction.Done(json.optString("summary", "Done"))
                 else -> null
             }
