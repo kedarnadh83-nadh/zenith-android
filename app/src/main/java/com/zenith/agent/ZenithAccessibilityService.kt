@@ -284,12 +284,7 @@ class ZenithAccessibilityService : AccessibilityService() {
         fun visit(node: AccessibilityNodeInfo) {
             if (node.isVisibleToUser && node.isEditable && node.isEnabled && !node.isPassword) {
                 val metadata = searchMetadata(node)
-                val score = when {
-                    "search" in metadata -> 100
-                    "query" in metadata -> 80
-                    node.isFocused -> 40
-                    else -> 0
-                }
+                val score = ZenithSearchMatcher.score(metadata)
                 if (score > 0) candidates.add(node to score)
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
