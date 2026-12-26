@@ -74,11 +74,11 @@ class ZenithAgentEngine(private val context: Context) {
         }
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
-                ZenithOverlayService.updateStatus("Listening")
+                ZenithOverlayService.updateStatus("Speak now")
             }
 
             override fun onBeginningOfSpeech() {
-                ZenithOverlayService.updateStatus("Listening")
+                ZenithOverlayService.updateStatus("Hearing speech")
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
@@ -86,7 +86,7 @@ class ZenithAgentEngine(private val context: Context) {
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                 if (!partial.isNullOrBlank()) {
-                    ZenithOverlayService.updateStatus("Listening")
+                    ZenithOverlayService.updateStatus("Hearing speech")
                 }
             }
 
@@ -97,7 +97,8 @@ class ZenithAgentEngine(private val context: Context) {
                     ?.firstOrNull()
                     ?.trim()
                 if (spoken.isNullOrBlank()) {
-                    scheduleListen(500L)
+                    ZenithOverlayService.updateStatus("No words heard")
+                    scheduleListen(900L)
                 } else {
                     handleRecognizedCommand(spoken)
                 }
@@ -111,25 +112,32 @@ class ZenithAgentEngine(private val context: Context) {
                     }
                     SpeechRecognizer.ERROR_NETWORK,
                     SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
-                        ZenithOverlayService.updateStatus("Offline")
+                        ZenithOverlayService.updateStatus("Speech offline")
                         scheduleListen(5000L)
                     }
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                        scheduleListen(600L)
+                        ZenithOverlayService.updateStatus("Didn't catch that")
+                        scheduleListen(900L)
                     }
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
                     SpeechRecognizer.ERROR_CLIENT -> {
+                        ZenithOverlayService.updateStatus("Restarting voice")
                         recreateRecognizer()
                         scheduleListen(1200L)
                     }
-                    else -> scheduleListen(1200L)
+                    else -> {
+                        ZenithOverlayService.updateStatus("Voice error $error")
+                        scheduleListen(1500L)
+                    }
                 }
             }
 
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
+            override fun onEndOfSpeech() {
+                ZenithOverlayService.updateStatus("Processing speech")
+            }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
         return recognizer != null
@@ -147,8 +155,10 @@ class ZenithAgentEngine(private val context: Context) {
             // ZENITH commands are currently tuned for Indian English recognition.
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            // Prefer the device's offline speech pack when the recognition provider supports it.
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            // Allow the installed recognition provider to use its available
+            // online or offline model. Forcing offline mode can silently prevent
+            // recognition on devices without a matching offline language pack.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             // Give complete spoken commands a little more time before finalizing them.
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
@@ -157,7 +167,7 @@ class ZenithAgentEngine(private val context: Context) {
         }
 
         recognitionInProgress = true
-        ZenithOverlayService.updateStatus("Listening")
+        ZenithOverlayService.updateStatus("Starting voice")
         runCatching { recognizer?.startListening(speechIntent) }
             .onFailure {
                 recognitionInProgress = false
