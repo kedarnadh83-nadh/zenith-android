@@ -199,7 +199,95 @@ class ZenithAgentEngine(private val context: Context) {
             return
         }
 
+        if (tryHandleLocalCommand(spoken)) return
         runGoal(spoken)
+    }
+
+    /**
+     * Handles clear navigation and exact installed-app launches locally.
+     * Ambiguous or complex requests are passed to the AI planner unchanged.
+     */
+    private fun tryHandleLocalCommand(spoken: String): Boolean {
+        val installedLabels = runCatching {
+            context.packageManager.getInstalledApplications(0).map {
+                context.packageManager.getApplicationLabel(it).toString()
+            }
+        }.getOrDefault(emptyList())
+        val action = ZenithCommandInterpreter.parse(spoken, installedLabels) ?: return false
+        val service = ZenithAccessibilityService.instance ?: return false
+
+        taskJob?.cancel()
+        taskJob = scope.launch {
+            var status = "Done"
+            try {
+                if (action is AgentAction.OpenApp) {
+                    val appInfo = context.packageManager.getInstalledApplications(0)
+                        .firstOrNull {
+                            context.packageManager.getApplicationLabel(it).toString() == action.appName
+                        }
+                    val packageName = appInfo?.packageName
+                    if (packageName.isNullOrBlank() ||
+                        !ZenithSafetyController.evaluateAppLaunch(packageName).allowed
+                    ) {
+                        status = "Paused"
+                    } else {
+                        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+                        if (launchIntent == null) {
+                            status = "Retry"
+                        } else {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val launched = withContext(Dispatchers.Main) {
+                                runCatching { context.startActivity(launchIntent) }.isSuccess
+                            }
+                            if (launched) {
+                                delay(900L)
+                                val activePackage = withContext(Dispatchers.Main) {
+                                    service.activePackageName()
+                                }
+                                status = if (activePackage == packageName) "Done" else "Paused"
+                            } else {
+                                status = "Retry"
+                            }
+                        }
+                    }
+                } else {
+                    val protected = withContext(Dispatchers.Main) { service.isProtectedScreen() }
+                    if (protected) {
+                        status = "Paused"
+                    } else {
+                        val before = withContext(Dispatchers.Main) { service.readScreenElements() }
+                        val beforeSignature = screenFingerprint(before)
+                        val beforePackage = withContext(Dispatchers.Main) {
+                            service.activePackageName()
+                        }
+                        val executed = executeAction(service, before, action)
+                        if (!executed) {
+                            status = "Retry"
+                        } else {
+                            delay(350L)
+                            val after = withContext(Dispatchers.Main) { service.readScreenElements() }
+                            val verified = verifyAction(
+                                service, action, before, after, beforeSignature, beforePackage
+                            )
+                            status = if (verified) "Done" else "Paused"
+                        }
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                status = "Paused"
+                throw cancelled
+            } catch (_: Exception) {
+                status = "Retry"
+            } finally {
+                mainHandler.post {
+                    if (sessionActive) {
+                        ZenithOverlayService.updateStatus(status)
+                        scheduleListen(700L)
+                    }
+                }
+            }
+        }
+        return true
     }
 
     fun runGoal(goal: String) {
