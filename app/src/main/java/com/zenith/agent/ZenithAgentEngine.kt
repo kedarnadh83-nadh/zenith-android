@@ -659,8 +659,10 @@ class ZenithAgentEngine(private val context: Context) {
                 "Interpret the user goal literally and preserve the requested app or target. " +
                     "Choose one small next action based only on this screen. " +
                     "Never invent an element ID. Tap only clickable=true items; type only into editable=true items. " +
-                    "For search/find/look-up goals: tap the visible search field if needed, type the exact query, " +
-                    "then use submit to press the focused field's keyboard action (or tap a visible Search button). " +
+                    "For search/find/look-up goals: identify search inputs using their label, hint, viewId, and class; " +
+                    "prefer an editable field whose metadata contains search or query. Type the exact query directly " +
+                    "into an editable search field (the device will focus it); tap a separate search control only if needed. " +
+                    "Then use submit to press the focused field's keyboard action, or tap a visible Search button. " +
                     "Do not say done until search results or the requested destination are visibly present. " +
                     "Never type into password fields. Do not perform payments, purchases, sending, deletion, " +
                     "or other irreversible actions. If the goal is complete, return done. " +
