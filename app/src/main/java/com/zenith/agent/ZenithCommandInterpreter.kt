@@ -58,7 +58,7 @@ object ZenithCommandInterpreter {
                 appSearchMatch.groupValues[4]
             }.trim()
             if (query.isNotBlank() && query.length <= 300) {
-                val wantedApp = canonicalAppName(normalizeAppName(requestedApp))
+                val wantedApp = canonicalAppName(normalizeAppName(cleanAppRequest(requestedApp)))
                 val installedMatch = installedAppLabels.firstOrNull { label ->
                     canonicalAppName(normalizeAppName(label)) == wantedApp
                 }
@@ -86,7 +86,7 @@ object ZenithCommandInterpreter {
 
         val closeTarget = phrase.removePrefix("close ").removePrefix("app ")
         if (phrase.startsWith("close ") && installedAppLabels.any {
-                normalizeAppName(it) == normalizeAppName(closeTarget)
+                normalizeAppName(cleanAppRequest(it)) == normalizeAppName(cleanAppRequest(closeTarget))
             }
         ) return AgentAction.Home
 
@@ -108,7 +108,7 @@ object ZenithCommandInterpreter {
             "^(?:please )?(?:open|launch|start|go to)\\s+(?:app )?(.+?)(?: please)?$"
         ).matchEntire(phrase)?.groupValues?.get(1) ?: return null
 
-        val wanted = canonicalAppName(normalizeAppName(appQuery.removePrefix("the ")))
+        val wanted = canonicalAppName(normalizeAppName(cleanAppRequest(appQuery)))
         if (wanted.isEmpty()) return null
 
         val exactMatch = installedAppLabels.firstOrNull { label ->
@@ -136,6 +136,13 @@ object ZenithCommandInterpreter {
 
     private fun normalizeAppName(value: String): String =
         value.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+
+    private fun cleanAppRequest(value: String): String =
+        value.trim()
+            .removePrefix("the ")
+            .removeSuffix(" application")
+            .removeSuffix(" app")
+            .trim()
 
     private fun canonicalAppName(value: String): String = when (value) {
         "googleplaystore", "playstore" -> "playstore"
