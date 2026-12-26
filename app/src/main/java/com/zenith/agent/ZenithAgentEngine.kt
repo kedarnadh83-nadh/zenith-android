@@ -257,6 +257,9 @@ class ZenithAgentEngine(private val context: Context) {
                     }
 
                     val beforeSignature = screenFingerprint(elements)
+                    val beforePackage = withContext(Dispatchers.Main) {
+                        service.activePackageName()
+                    }
                     if (!executeAction(service, elements, action)) {
                         finalStatus = "Paused"
                         return@launch
@@ -269,7 +272,7 @@ class ZenithAgentEngine(private val context: Context) {
                         service.readScreenElements()
                     }
                     var verified = verifyAction(
-                        service, action, elements, afterElements, beforeSignature
+                        service, action, elements, afterElements, beforeSignature, beforePackage
                     )
                     if (!verified) {
                         delay(700L)
@@ -277,7 +280,7 @@ class ZenithAgentEngine(private val context: Context) {
                             service.readScreenElements()
                         }
                         verified = verifyAction(
-                            service, action, elements, afterElements, beforeSignature
+                            service, action, elements, afterElements, beforeSignature, beforePackage
                         )
                     }
                     if (!verified) {
@@ -422,16 +425,16 @@ class ZenithAgentEngine(private val context: Context) {
         action: AgentAction,
         before: List<UiNodeItem>,
         after: List<UiNodeItem>,
-        beforeSignature: String
+        beforeSignature: String,
+        beforePackage: String
     ): Boolean {
         return when (action) {
             is AgentAction.Type -> after.any {
-                !it.password && it.label.contains(action.text, ignoreCase = true)
+                !it.password && it.label.contains(action.text.take(80), ignoreCase = true)
             }
             is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
                 val currentPackage = service.activePackageName()
-                currentPackage.isNotBlank() &&
-                    currentPackage != before.firstOrNull()?.packageName
+                currentPackage.isNotBlank() && currentPackage != beforePackage
             }
             is AgentAction.Tap,
             is AgentAction.Scroll,
