@@ -159,7 +159,7 @@ class ZenithAccessibilityService : AccessibilityService() {
     suspend fun tapBoundsAwait(rect: Rect): Boolean =
         kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             tapBounds(rect) { success ->
-                if (continuation.isActive) continuation.resume(success)
+                if (continuation.isActive) continuation.resumeWith(Result.success(success))
             }
         }
 
