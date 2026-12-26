@@ -330,6 +330,7 @@ class ZenithAgentEngine(private val context: Context) {
 
                 var completed = false
                 val recovery = ZenithRecoveryManager(maxObservationRetries = 1)
+                val planner = ZenithTaskPlanner()
                 for (step in 1..maxSteps) {
                     if (!sessionActive) {
                         finalStatus = "Paused"
@@ -352,6 +353,7 @@ class ZenithAgentEngine(private val context: Context) {
                     diagnosticStage = "sending request to AI"
                     val action = callModelEndpoint(
                         endpoint, apiKey, model, goal, conversationMemory.previousContext(),
+                        planner.planningContext(goal, maxSteps - step + 1),
                         contextSummary, elements, screenshotB64
                     )
 
@@ -402,6 +404,7 @@ class ZenithAgentEngine(private val context: Context) {
                         return@launch
                     }
                     recovery.onActionVerified()
+                    planner.recordVerifiedAction(action)
                 }
 
                 if (completed) {
@@ -601,6 +604,7 @@ class ZenithAgentEngine(private val context: Context) {
         model: String,
         goal: String,
         previousConversation: String,
+        planningContext: String,
         contextSummary: String,
         elements: List<UiNodeItem>,
         screenshotB64: String?
@@ -618,6 +622,7 @@ class ZenithAgentEngine(private val context: Context) {
                 append("\n")
             }
             append("Newest user goal: $goal\n")
+            append("Task planning progress:\n$planningContext\n")
             append("Current screen context:\n$contextSummary\n")
             append("Visible screen elements (IDs are valid only for this snapshot):\n$listText\n")
             append(
