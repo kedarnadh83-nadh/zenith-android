@@ -76,6 +76,19 @@ internal object ZenithScreenContextBuilder {
             "scrollable=${safe.count { it.scrollable }}; focused=$focused"
     }
 
+    fun positionHint(xFraction: Float, yFraction: Float): String {
+        fun horizontal(value: Float): String = when {
+            value < 0.34f -> "start"
+            value > 0.66f -> "end"
+            else -> "center"
+        }
+        val vertical = when {
+            yFraction < 0.34f -> "top"
+            yFraction > 0.66f -> "bottom"
+            else -> "middle"
+        }
+        return vertical + "-" + horizontal(xFraction)
+    }
     fun buildElementList(elements: List<UiNodeItem>, limit: Int = DEFAULT_NODE_LIMIT): String {
         val signals = elements.map {
             Signals(
@@ -93,12 +106,15 @@ internal object ZenithScreenContextBuilder {
             )
         }
         val selected = selectIndices(signals, limit)
+        val screenWidth = elements.maxOfOrNull { it.bounds.right }?.coerceAtLeast(1) ?: 1
+        val screenHeight = elements.maxOfOrNull { it.bounds.bottom }?.coerceAtLeast(1) ?: 1
         return buildString {
             append("Prioritized visible elements: ${selected.size} of ${elements.size} (password fields excluded)\n")
             selected.forEach { index ->
                 val node = elements[index]
+                val position = positionHint(\n                    node.bounds.exactCenterX() / screenWidth.toFloat(),\n                    node.bounds.exactCenterY() / screenHeight.toFloat()\n                )
                 append(
-                    "${node.id}: ${node.label} (class=${node.className}, viewId=${node.viewId}, " +
+                    "${node.id}: ${node.label} (position=$position, class=${node.className}, viewId=${node.viewId}, " +
                         "clickable=${node.clickable}, editable=${node.editable}, enabled=${node.enabled}, " +
                         "scrollable=${node.scrollable}, selected=${node.selected}, focused=${node.focused}, " +
                         "checkable=${node.checkable}, checked=${node.checked}, bounds=${node.bounds.flattenToString()})\n"
