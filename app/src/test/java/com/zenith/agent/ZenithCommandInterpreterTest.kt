@@ -302,6 +302,25 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun parsesDirectWebsiteCommandsSafely() {
+        assertEquals(
+            AgentAction.OpenUrl("https://example.com"),
+            ZenithCommandInterpreter.parse("open website example.com", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenUrl("https://www.youtube.com/watch?v=abc"),
+            ZenithCommandInterpreter.parse("Hey Zenith, go to https://www.youtube.com/watch?v=abc", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenUrl("https://example.org/path"),
+            ZenithCommandInterpreter.parse("visit example.org/path", emptyList())
+        )
+        assertEquals(null, ZenithCommandInterpreter.parse("open javascript:alert(1)", emptyList()))
+        assertEquals(null, ZenithCommandInterpreter.parse("open file:///etc/passwd", emptyList()))
+        assertEquals(null, ZenithCommandInterpreter.parse("open example", emptyList()))
+    }
+
+    @Test
     fun parsesMediaVolumeCommands() {
         assertEquals(AgentAction.AdjustVolume("up"), ZenithCommandInterpreter.parse("volume up", emptyList()))
         assertEquals(AgentAction.AdjustVolume("up"), ZenithCommandInterpreter.parse("Hey Zenith, increase volume", emptyList()))
