@@ -2,13 +2,24 @@ package com.zenith.agent
 
 import android.graphics.Rect
 
+/**
+ * A visible item discovered from the active accessibility window.
+ * Bounds are screen coordinates; only clickable/editable items may be acted on.
+ */
 data class UiNodeItem(
     val id: Int,
     val label: String,
     val viewId: String,
     val clickable: Boolean,
     val editable: Boolean,
-    val bounds: Rect
+    val bounds: Rect,
+    val packageName: String = "",
+    val className: String = "",
+    val enabled: Boolean = true,
+    val focusable: Boolean = false,
+    val scrollable: Boolean = false,
+    val selected: Boolean = false,
+    val password: Boolean = false
 )
 
 sealed class AgentAction {
