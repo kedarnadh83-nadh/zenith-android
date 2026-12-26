@@ -45,6 +45,9 @@ object ZenithCommandInterpreter {
             }
         }
 
+        // Direct website navigation is accepted only for a valid HTTP(S) host.
+        parseWebsiteUrl(command)?.let { return AgentAction.OpenUrl(it) }
+
         // Open only an explicit, supported Android settings page; never toggle a setting silently.
         val settingsPhrase = normalizeCommand(command)
         val requestedSettings = when {
@@ -243,6 +246,28 @@ object ZenithCommandInterpreter {
             .replace(Regex("^the\\s+", RegexOption.IGNORE_CASE), "")
             .replace(Regex("\\s+(?:application|app)$", RegexOption.IGNORE_CASE), "")
             .trim()
+
+
+    private fun parseWebsiteUrl(command: String): String? {
+        val match = Regex(
+            "^(?:please )?(?:open|go to|visit)\\s+(?:(?:the )?(?:website|site|url)\\s+)?(https?://\\S+|[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?:/\\S*)?)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(command.trim()) ?: return null
+        val candidate = match.groupValues[1].trim().trimEnd('.', ',', ';', '!', '?', ')', ']')
+        if (candidate.isBlank() || candidate.length > 2048 || candidate.any { it.isWhitespace() }) return null
+        val withScheme = if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true)) {
+            candidate
+        } else {
+            "https://$candidate"
+        }
+        return runCatching {
+            val uri = java.net.URI(withScheme).normalize()
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            if (scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.rawUserInfo == null) {
+                uri.toASCIIString()
+            } else null
+        }.getOrNull()
+    }
 
     private fun canonicalAppName(value: String): String = when (value) {
         "googleplaystore", "playstore" -> "playstore"
