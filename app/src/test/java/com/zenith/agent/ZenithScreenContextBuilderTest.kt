@@ -1,0 +1,67 @@
+package com.zenith.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ZenithScreenContextBuilderTest {
+    private fun node(
+        label: String,
+        clickable: Boolean = false,
+        editable: Boolean = false,
+        enabled: Boolean = true,
+        focusable: Boolean = false,
+        scrollable: Boolean = false,
+        selected: Boolean = false,
+        password: Boolean = false,
+        focused: Boolean = false,
+        checkable: Boolean = false
+    ) = ZenithScreenContextBuilder.Signals(
+        label, clickable, editable, enabled, focusable, scrollable,
+        selected, password, focused, checkable
+    )
+
+    @Test
+    fun focusedEditableFieldsRankAboveDecorativeLabels() {
+        val nodes = listOf(
+            node("Welcome to the app"),
+            node("Search", editable = true, enabled = true, focused = true),
+            node("Footer text")
+        )
+        assertEquals(listOf(1, 0, 2), ZenithScreenContextBuilder.selectIndices(nodes))
+    }
+
+    @Test
+    fun passwordFieldsAndEmptyDecorativeNodesAreExcluded() {
+        val nodes = listOf(
+            node("Password", editable = true, password = true),
+            node("", enabled = false),
+            node("Open settings", clickable = true)
+        )
+        assertEquals(listOf(2), ZenithScreenContextBuilder.selectIndices(nodes))
+    }
+
+    @Test
+    fun selectionIsBoundedAndKeepsOriginalOrderAmongSelectedNodes() {
+        val nodes = listOf(
+            node("First button", clickable = true),
+            node("Focused field", editable = true, focused = true),
+            node("Second button", clickable = true),
+            node("Third button", clickable = true)
+        )
+        val selected = ZenithScreenContextBuilder.selectIndices(nodes, limit = 2)
+        assertEquals(listOf(0, 1), selected)
+        assertTrue(selected.size <= 2)
+    }
+
+    @Test
+    fun focusedAndEditableSignalsIncreasePriority() {
+        val ordinary = ZenithScreenContextBuilder.priority(node("Field"))
+        val editable = ZenithScreenContextBuilder.priority(node("Field", editable = true))
+        val focused = ZenithScreenContextBuilder.priority(
+            node("Field", editable = true, focused = true)
+        )
+        assertTrue(editable > ordinary)
+        assertTrue(focused > editable)
+    }
+}
