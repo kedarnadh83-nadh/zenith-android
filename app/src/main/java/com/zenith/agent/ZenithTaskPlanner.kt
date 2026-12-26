@@ -57,6 +57,7 @@ class ZenithTaskPlanner(
         is AgentAction.Type -> "Entered text into visible field ID ${action.id}"
         is AgentAction.Scroll -> "Scrolled ${action.direction}"
         is AgentAction.OpenApp -> "Opened app ${action.appName}"
+        is AgentAction.OpenSettings -> "Opened Android ${action.section} settings"
         AgentAction.Back -> "Navigated back"
         AgentAction.Home -> "Navigated to Home"
         AgentAction.Submit -> "Submitted the focused text field"
