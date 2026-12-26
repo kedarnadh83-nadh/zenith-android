@@ -137,10 +137,10 @@ class ZenithAccessibilityService : AccessibilityService() {
             append("Display: ${metrics.widthPixels}x${metrics.heightPixels}\n")
             append("Visible nodes: ${elements.size}\n")
             append("Actionable controls: ${elements.count { it.clickable || it.editable }}\n")
-            append("Scrollable areas: ${elements.count { it.scrollable }}\\n")
+            append("Scrollable areas: ${elements.count { it.scrollable }}\n")
             val focused = elements.firstOrNull { it.focused }
-            append("Focused control: ${focused?.label ?: "none"}\\n")
-            append("Selected controls: ${elements.filter { it.selected }.take(8).joinToString { it.label }.ifBlank { "none" }}\\n")
+            append("Focused control: ${focused?.label ?: "none"}\n")
+            append("Selected controls: ${elements.filter { it.selected }.take(8).joinToString { it.label }.ifBlank { "none" }}\n")
             append("Checked controls: ${elements.filter { it.checkable && it.checked }.take(8).joinToString { it.label }.ifBlank { "none" }}")
         }
     }
