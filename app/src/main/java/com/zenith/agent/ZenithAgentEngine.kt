@@ -446,18 +446,10 @@ class ZenithAgentEngine(private val context: Context) {
                     }
                     if (!executeAction(service, elements, action)) {
                         recovery.recordFailedAction(actionKey)
-                        val canReplan = recovery.onActionFailed()
-                        if (canReplan) {
-                            withContext(Dispatchers.Main) {
-                                service.readScreenElements()
-                            }
-                            conversationMemory.addAssistantResult(
-                                "The previous action could not be executed. The screen was re-observed. " +
-                                    "Choose a different safe next action; do not repeat the failed action."
-                            )
-                            delay(180L)
-                            continue
-                        }
+                        recovery.onActionFailed()
+                        // A false result can still follow a partial side effect.
+                        // Re-observe for diagnostics, but do not issue another plan.
+                        withContext(Dispatchers.Main) { service.readScreenElements() }
                         finalStatus = "Paused"
                         resumeListening = true
                         return@launch
@@ -481,7 +473,8 @@ class ZenithAgentEngine(private val context: Context) {
                     }
                     if (!verified) {
                         recovery.recordFailedAction(actionKey)
-                        val canReplan = recovery.onActionFailed()
+                        val canReplan = recovery.onActionFailed() &&
+                            recovery.canReplanAfterUnverified(action)
                         if (canReplan) {
                             conversationMemory.addAssistantResult(
                                 "The previous action was not verified. Use the newly observed screen " +
