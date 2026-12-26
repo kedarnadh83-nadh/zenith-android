@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.pm.ServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -272,7 +273,20 @@ class ZenithOverlayService : Service() {
             .setContentText("Voice session running")
             .setOngoing(true)
             .build()
-        startForeground(101, notification)
+        when {
+            Build.VERSION.SDK_INT >= 34 -> startForeground(
+                101,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> startForeground(
+                101,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+            else -> startForeground(101, notification)
+        }
     }
 
     private class HighlightRingView(context: Context) : View(context) {
