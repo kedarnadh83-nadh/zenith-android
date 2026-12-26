@@ -658,6 +658,18 @@ class ZenithAgentEngine(private val context: Context) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(launch) }.isSuccess
             }
+            is AgentAction.OpenUrl -> {
+                val uri = runCatching { android.net.Uri.parse(action.url) }.getOrNull()
+                    ?: return false
+                if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank() ||
+                    uri.userInfo != null || action.url.length > 2048
+                ) return false
+                val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                withContext(Dispatchers.Main) {
+                    intent.resolveActivity(context.packageManager) != null &&
+                        runCatching { context.startActivity(intent) }.isSuccess
+                }
+            }
             is AgentAction.OpenSettings -> {
                 val settingsAction = when (action.section) {
                     "general" -> android.provider.Settings.ACTION_SETTINGS
@@ -888,6 +900,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.Tap,
             is AgentAction.Scroll,
             is AgentAction.OpenSettings,
+            is AgentAction.OpenUrl,
             is AgentAction.OpenSystemPanel,
             is AgentAction.AdjustVolume,
             is AgentAction.MediaControl,
