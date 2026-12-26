@@ -69,7 +69,7 @@ object ZenithCommandInterpreter {
         // Screen reading is explicitly user-triggered and speaks only visible, non-password text.
         if (settingsPhrase in setOf(
                 "read screen", "read this screen", "read whats on screen",
-                "read what is on screen", "read page", "read this page",
+                "read what s on screen", "read what is on screen", "read page", "read this page",
                 "speak screen", "read aloud"
             )
         ) return AgentAction.ReadScreen
