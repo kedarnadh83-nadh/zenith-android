@@ -16,8 +16,12 @@ object ZenithCommandInterpreter {
         extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
             return AgentAction.TypeFocused(it)
         }
-        extractPayload(raw, listOf("search for", "search", "find"))?.let {
-            return AgentAction.Search(it)
+        extractPayload(raw, listOf("search for", "search", "find"))?.let { query ->
+            // "Find a good ..." is usually an open-ended task, not a literal search.
+            // Keep it for the planner instead of silently searching those words.
+            val isOpenEndedFind = normalizeCommand(raw).startsWith("find ") &&
+                normalizeCommand(query).matches(Regex("^(a|an|the)\\s+.*"))
+            if (!isOpenEndedFind) return AgentAction.Search(query)
         }
 
         val phrase = normalizeCommand(raw)
