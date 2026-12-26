@@ -641,7 +641,7 @@ class ZenithAgentEngine(private val context: Context) {
                     "Never type into password fields. Do not perform payments, purchases, sending, deletion, "
                     "or other irreversible actions. If the goal is complete, return done. " +
                     "Return JSON only: " +
-                    "{\"action\":\"tap|type|scroll|open_app|back|home|done\"," +
+                    "{\"action\":\"tap|type|scroll|open_app|back|home|submit|done\"," +
                     "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"summary\":\"Done\"}"
             )
         }
