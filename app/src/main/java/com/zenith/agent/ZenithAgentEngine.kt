@@ -204,13 +204,16 @@ class ZenithAgentEngine(private val context: Context) {
         taskJob = scope.launch {
             var finalStatus = "Done"
             var resumeListening = false
+            var diagnosticStage = "starting"
             try {
+                diagnosticStage = "checking internet"
                 if (!isOnline()) {
                     finalStatus = "Offline"
                     resumeListening = true
                     return@launch
                 }
 
+                diagnosticStage = "reading AI settings"
                 val prefs = context.getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
                 val endpoint = prefs.getString("api_url", "").orEmpty().trim()
                 val apiKey = prefs.getString("api_key", "").orEmpty().trim()
@@ -220,6 +223,7 @@ class ZenithAgentEngine(private val context: Context) {
                     return@launch
                 }
 
+                diagnosticStage = "checking Accessibility service"
                 val service = ZenithAccessibilityService.instance
                 if (service == null) {
                     finalStatus = "Enable access"
@@ -238,13 +242,16 @@ class ZenithAgentEngine(private val context: Context) {
                         return@launch
                     }
 
+                    diagnosticStage = "reading the phone screen"
                     ZenithOverlayService.updateStatus("Thinking")
                     val elements = withContext(Dispatchers.Main) { service.readScreenElements() }
                     val contextSummary = withContext(Dispatchers.Main) {
                         service.screenContextSummary(elements)
                     }
                     // Use a screenshot only when the accessibility tree is too sparse.
+                    diagnosticStage = "capturing screen context"
                     val screenshotB64 = if (elements.size < 5) captureBase64(service) else null
+                    diagnosticStage = "sending request to AI"
                     val action = callModelEndpoint(
                         endpoint, apiKey, model, goal, contextSummary, elements, screenshotB64
                     )
@@ -259,6 +266,7 @@ class ZenithAgentEngine(private val context: Context) {
                         break
                     }
 
+                    diagnosticStage = "executing AI action"
                     val beforeSignature = screenFingerprint(elements)
                     val beforePackage = withContext(Dispatchers.Main) {
                         service.activePackageName()
@@ -308,7 +316,9 @@ class ZenithAgentEngine(private val context: Context) {
                 finalStatus = "Paused"
                 throw cancelled
             } catch (error: Exception) {
-                finalStatus = when {
+                finalStatus = if (error is SecurityException) {
+                    "Android blocked: $diagnosticStage"
+                } else when {
                     error.message?.startsWith("AI key rejected") == true -> "AI key rejected"
                     error.message?.startsWith("AI credits required") == true -> "AI credits required"
                     error.message?.startsWith("AI access denied") == true -> "AI access denied"
