@@ -22,9 +22,16 @@ object ZenithCommandInterpreter {
 
         val phrase = normalizeCommand(raw)
         if (phrase in setOf(
-                "back", "go back", "previous screen", "return to previous screen"
+                "back", "go back", "previous screen", "return to previous screen",
+                "close keyboard", "hide keyboard"
             )
         ) return AgentAction.Back
+
+        val closeTarget = phrase.removePrefix("close ").removePrefix("app ")
+        if (phrase.startsWith("close ") && installedAppLabels.any {
+                normalizeAppName(it) == normalizeAppName(closeTarget)
+            }
+        ) return AgentAction.Home
 
         if (phrase in setOf(
                 "home", "go home", "go to home screen", "open home screen",
