@@ -35,6 +35,7 @@ sealed class AgentAction {
     object Submit : AgentAction()
     data class TypeFocused(val text: String) : AgentAction()
     data class Search(val query: String) : AgentAction()
+    data class SearchInApp(val appName: String, val query: String) : AgentAction()
     data class ComposeSms(val phoneNumber: String, val message: String) : AgentAction()
     data class ComposeSmsToContact(val contactName: String, val message: String) : AgentAction()
     data class Done(val summary: String) : AgentAction()
