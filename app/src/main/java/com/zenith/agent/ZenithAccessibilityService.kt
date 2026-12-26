@@ -183,6 +183,27 @@ class ZenithAccessibilityService : AccessibilityService() {
             }
         }
 
+    /**
+     * Submits the currently focused, non-password text field (for example a search box).
+     * It never reads or submits password fields.
+     */
+    fun submitFocusedTextField(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val target = findFocusedEditable(root) ?: return false
+        if (!target.isEnabled || target.isPassword) return false
+        return target.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+    }
+
+    private fun findFocusedEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isEditable && node.isEnabled && !node.isPassword && node.isFocused) return node
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { child ->
+                findFocusedEditable(child)?.let { return it }
+            }
+        }
+        return null
+    }
+
     fun typeIntoBounds(rect: Rect, text: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val target = findEditableAt(root, rect) ?: return false
