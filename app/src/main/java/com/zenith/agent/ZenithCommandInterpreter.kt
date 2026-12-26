@@ -139,9 +139,8 @@ object ZenithCommandInterpreter {
 
     private fun cleanAppRequest(value: String): String =
         value.trim()
-            .removePrefix("the ")
-            .removeSuffix(" application")
-            .removeSuffix(" app")
+            .replace(Regex("^the\\s+", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+(?:application|app)$", RegexOption.IGNORE_CASE), "")
             .trim()
 
     private fun canonicalAppName(value: String): String = when (value) {
