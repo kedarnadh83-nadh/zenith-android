@@ -3,6 +3,7 @@ package com.zenith.agent
 import android.graphics.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ZenithUiTargetMatcherTest {
@@ -32,7 +33,7 @@ class ZenithUiTargetMatcherTest {
     fun matchesSameControlWhenTraversalIdsChange() {
         val planned = item(id = 4)
         val current = item(id = 19, bounds = Rect(12, 22, 112, 72))
-        assertEquals(current, ZenithUiTargetMatcher.findTapTarget(planned, listOf(current)))
+        assertSame(current, ZenithUiTargetMatcher.findTapTarget(planned, listOf(current)))
     }
 
     @Test
