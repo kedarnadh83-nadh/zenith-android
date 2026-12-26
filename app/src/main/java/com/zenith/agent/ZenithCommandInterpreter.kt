@@ -11,12 +11,17 @@ object ZenithCommandInterpreter {
     fun parse(spoken: String, installedAppLabels: List<String>): AgentAction? {
         val raw = spoken.trim()
         if (raw.isEmpty()) return null
+        // Strip an explicit wake-name prefix without altering dictated text payloads.
+        val command = raw.replace(
+            Regex("^(?:(?:hey|okay|ok)\\s+)?zenith[,:]?\\s+", RegexOption.IGNORE_CASE),
+            ""
+        ).trim().ifBlank { raw }
 
         // A named recipient is resolved only through Android's visible contact picker.
         val namedMessageMatch = Regex(
             "^(?:(?:please )?send )?(?:a )?(?:message|text|sms)\\s+(?:to\\s+)?([A-Za-z][A-Za-z .'-]{0,59}?)\\s+(?:saying|that says|with message)\\s+(.+)$",
             RegexOption.IGNORE_CASE
-        ).matchEntire(raw)
+        ).matchEntire(command)
         if (namedMessageMatch != null) {
             val contactName = namedMessageMatch.groupValues[1].trim()
             val message = namedMessageMatch.groupValues[2].trim()
@@ -29,7 +34,7 @@ object ZenithCommandInterpreter {
         val messageMatch = Regex(
             "^(?:(?:please )?send )?(?:a )?(?:message|text|sms)\\s+(?:to\\s+)?(\\+?[0-9][0-9\\s().-]{5,}[0-9])\\s+(?:saying|that says|with message)\\s+(.+)$",
             RegexOption.IGNORE_CASE
-        ).matchEntire(raw)
+        ).matchEntire(command)
         if (messageMatch != null) {
             val rawNumber = messageMatch.groupValues[1]
             val digits = rawNumber.filter { it.isDigit() }
@@ -49,7 +54,7 @@ object ZenithCommandInterpreter {
         val openThenSearch = Regex(
             "^(?:please )?(?:open|launch|start)\\s+(.+?)\\s+(?:and|then|,\\s*then)\\s+(?:search|find)\\s+(?:for\\s+)?(.+)$",
             RegexOption.IGNORE_CASE
-        ).matchEntire(raw)
+        ).matchEntire(command)
         if (openThenSearch != null) {
             val requestedApp = cleanAppRequest(openThenSearch.groupValues[1])
             val query = openThenSearch.groupValues[2].trim()
@@ -67,7 +72,7 @@ object ZenithCommandInterpreter {
         val appSearchMatch = Regex(
             "^(?:please )?(?:search|find)\\s+(?:in|on)\\s+(?!for\\s)(.+?)\\s+for\\s+(.+)$|^(?:please )?(?:search|find)\\s+(?!for\\s)(.+?)\\s+for\\s+(.+)$",
             RegexOption.IGNORE_CASE
-        ).matchEntire(raw)
+        ).matchEntire(command)
         if (appSearchMatch != null) {
             val requestedApp = (appSearchMatch.groupValues[1].ifBlank {
                 appSearchMatch.groupValues[3]
@@ -87,15 +92,15 @@ object ZenithCommandInterpreter {
             }
         }
 
-        extractPayload(raw, listOf("search for", "search", "find"))?.let { query ->
+        extractPayload(command, listOf("search for", "search", "find"))?.let { query ->
             // "Find a good ..." is usually an open-ended task, not a literal search.
             // Keep it for the planner instead of silently searching those words.
-            val isOpenEndedFind = normalizeCommand(raw).startsWith("find ") &&
+            val isOpenEndedFind = normalizeCommand(command).startsWith("find ") &&
                 normalizeCommand(query).matches(Regex("^(a|an|the)\\s+.*"))
             if (!isOpenEndedFind) return AgentAction.Search(query)
         }
 
-        val phrase = normalizeCommand(raw)
+        val phrase = normalizeCommand(command)
         if (phrase in setOf(
                 "back", "go back", "previous screen", "return to previous screen",
                 "close keyboard", "hide keyboard"
