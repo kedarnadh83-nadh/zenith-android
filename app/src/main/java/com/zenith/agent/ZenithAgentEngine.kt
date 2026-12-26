@@ -362,6 +362,16 @@ class ZenithAgentEngine(private val context: Context) {
         elements: List<UiNodeItem>,
         action: AgentAction
     ): Boolean {
+        val activePackage = withContext(Dispatchers.Main) {
+            service.activePackageName()
+        }
+        if (activePackage.isBlank() ||
+            withContext(Dispatchers.Main) { service.isProtectedScreen() } ||
+            ZenithSafetyController.isProtectedPackage(activePackage)
+        ) {
+            ZenithOverlayService.updateStatus("Paused")
+            return false
+        }
         return when (action) {
             is AgentAction.Tap -> {
                 val target = elements.firstOrNull { it.id == action.id } ?: return false
