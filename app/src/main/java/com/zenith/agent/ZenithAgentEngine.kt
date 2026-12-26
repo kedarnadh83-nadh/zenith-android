@@ -885,9 +885,10 @@ class ZenithAgentEngine(private val context: Context) {
                     "For requests to open Android system settings, use open_settings with a supported section " +
                     "(wifi, bluetooth, display, sound, location, apps, security, or general). " +
                     "Opening a settings page is allowed; changing a setting requires the user's direct action. " +
+                    "For notification shade or quick settings requests, use open_panel with notifications or quick_settings. " +
                     "Return JSON only: " +
-                    "{\"action\":\"tap|type|scroll|open_app|open_settings|back|home|submit|done\"," +
-                    "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"section\":\"wifi\",\"summary\":\"Done\"}"
+                    "{\"action\":\"tap|type|scroll|open_app|open_settings|open_panel|back|home|submit|done\"," +
+                    "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"section\":\"wifi\",\"panel\":\"notifications\",\"summary\":\"Done\"}"
             )
         }
         val userContent: Any = if (screenshotB64 != null) {
