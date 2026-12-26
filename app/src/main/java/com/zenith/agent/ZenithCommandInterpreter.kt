@@ -44,6 +44,31 @@ object ZenithCommandInterpreter {
         extractPayload(raw, listOf("type", "write", "enter", "text"))?.let {
             return AgentAction.TypeFocused(it)
         }
+        // Route an explicit "search [installed app] for [query]" request as one local task.
+        // Unknown app names stay with the AI planner instead of becoming a misleading web search.
+        val appSearchMatch = Regex(
+            "^(?:please )?(?:search|find)\\s+(?:in|on)\\s+(.+?)\\s+for\\s+(.+)$|^(?:please )?(?:search|find)\\s+(.+?)\\s+for\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(raw)
+        if (appSearchMatch != null) {
+            val requestedApp = (appSearchMatch.groupValues[1].ifBlank {
+                appSearchMatch.groupValues[3]
+            }).trim().removePrefix("the ")
+            val query = appSearchMatch.groupValues[2].ifBlank {
+                appSearchMatch.groupValues[4]
+            }.trim()
+            if (query.isNotBlank() && query.length <= 300) {
+                val wantedApp = canonicalAppName(normalizeAppName(requestedApp))
+                val installedMatch = installedAppLabels.firstOrNull { label ->
+                    canonicalAppName(normalizeAppName(label)) == wantedApp
+                }
+                if (installedMatch != null) {
+                    return AgentAction.SearchInApp(installedMatch, query)
+                }
+                return null
+            }
+        }
+
         extractPayload(raw, listOf("search for", "search", "find"))?.let { query ->
             // "Find a good ..." is usually an open-ended task, not a literal search.
             // Keep it for the planner instead of silently searching those words.
