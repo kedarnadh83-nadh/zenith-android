@@ -64,7 +64,13 @@ class ZenithAgentEngine(private val context: Context) {
         }
         if (recognizer != null) return true
 
-        recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        recognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        ) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        }
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 ZenithOverlayService.updateStatus("Listening")
@@ -140,6 +146,8 @@ class ZenithAgentEngine(private val context: Context) {
             // ZENITH commands are currently tuned for Indian English recognition.
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // Prefer the device's offline speech pack when the recognition provider supports it.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             // Give complete spoken commands a little more time before finalizing them.
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
@@ -599,6 +607,44 @@ class ZenithAgentEngine(private val context: Context) {
             AgentAction.Submit -> withContext(Dispatchers.Main) {
                 service.submitFocusedTextField()
             }
+            is AgentAction.TypeFocused -> {
+                if (action.text.isBlank() || action.text.length > 500) return false
+                val editable = elements.filter { it.editable && it.enabled && !it.password }
+                val target = editable.firstOrNull { it.focused } ?: editable.singleOrNull()
+                    ?: return false
+                val safety = ZenithSafetyController.evaluateType(target, action.text, activePackage)
+                if (!safety.allowed) {
+                    ZenithOverlayService.updateStatus("Paused")
+                    false
+                } else {
+                    withContext(Dispatchers.Main) { service.typeIntoFocusedField(action.text) }
+                }
+            }
+            is AgentAction.Search -> {
+                if (action.query.isBlank() || action.query.length > 300) return false
+                val searchedInApp = withContext(Dispatchers.Main) {
+                    service.searchInCurrentApp(action.query)
+                }
+                if (searchedInApp) {
+                    true
+                } else {
+                    val webSearch = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                        putExtra(android.app.SearchManager.QUERY, action.query)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    val canHandle = webSearch.resolveActivity(context.packageManager) != null
+                    if (canHandle) {
+                        runCatching { context.startActivity(webSearch) }.isSuccess
+                    } else {
+                        val url = android.net.Uri.parse(
+                            "https://www.google.com/search?q=" + android.net.Uri.encode(action.query)
+                        )
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.isSuccess
+                    }
+                }
+            }
             is AgentAction.Done -> true
         }
     }
@@ -614,6 +660,14 @@ class ZenithAgentEngine(private val context: Context) {
         return when (action) {
             is AgentAction.Type -> after.any {
                 !it.password && it.label.contains(action.text.take(80), ignoreCase = true)
+            }
+            is AgentAction.TypeFocused -> after.any {
+                !it.password && it.label.contains(action.text.take(80), ignoreCase = true)
+            }
+            is AgentAction.Search -> {
+                val queryVisible = after.any { !it.password && it.label.contains(action.query.take(80), true) }
+                val screenChanged = screenFingerprint(after) != beforeSignature
+                queryVisible && screenChanged
             }
             is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
                 val currentPackage = service.activePackageName()
