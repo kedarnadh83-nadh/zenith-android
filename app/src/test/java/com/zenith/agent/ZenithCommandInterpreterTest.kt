@@ -250,6 +250,26 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun opensAndroidNotificationAndQuickSettingsPanels() {
+        assertEquals(
+            AgentAction.OpenSystemPanel("notifications"),
+            ZenithCommandInterpreter.parse("Hey Zenith, open notifications", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSystemPanel("notifications"),
+            ZenithCommandInterpreter.parse("show notification panel", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSystemPanel("quick_settings"),
+            ZenithCommandInterpreter.parse("open quick settings", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSystemPanel("quick_settings"),
+            ZenithCommandInterpreter.parse("Hey Zenith, show quick settings panel", emptyList())
+        )
+    }
+
+    @Test
     fun acceptsNaturalAppLaunchPhrasing() {
         assertEquals(
             AgentAction.OpenApp("YouTube"),
