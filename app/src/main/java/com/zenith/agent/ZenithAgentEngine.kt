@@ -675,6 +675,21 @@ class ZenithAgentEngine(private val context: Context) {
                     runCatching { context.startActivity(settingsIntent) }.isSuccess
                 }
             }
+            AgentAction.ReadScreen -> {
+                val spokenText = elements.asSequence()
+                    .filter { !it.password && !service.isSensitiveLabel(it.label) }
+                    .map { it.label.trim() }
+                    .filter {
+                        it.isNotBlank() &&
+                            !it.startsWith("Unlabelled", ignoreCase = true) &&
+                            !it.startsWith("Password field", ignoreCase = true)
+                    }
+                    .distinct()
+                    .joinToString(". ")
+                    .take(1400)
+                if (spokenText.isBlank()) false
+                else ZenithSpeechOutput(context).speak(spokenText)
+            }
             is AgentAction.AdjustVolume -> withContext(Dispatchers.Main) {
                 val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
                     as? android.media.AudioManager ?: return@withContext false
@@ -848,6 +863,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.OpenSettings,
             is AgentAction.OpenSystemPanel,
             is AgentAction.AdjustVolume,
+            AgentAction.ReadScreen,
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
             AgentAction.Back,
@@ -902,8 +918,9 @@ class ZenithAgentEngine(private val context: Context) {
                     "(wifi, bluetooth, display, sound, location, apps, security, or general). " +
                     "Opening a settings page is allowed; changing a setting requires the user's direct action. " +
                     "For notification shade, quick settings, or Recent Apps requests, use open_panel with notifications, quick_settings, or recents. " +
+                    "For an explicit request to read the current screen aloud, use read_screen. " +
                     "Return JSON only: " +
-                    "{\"action\":\"tap|type|scroll|open_app|open_settings|open_panel|back|home|submit|done\"," +
+                    "{\"action\":\"tap|type|scroll|open_app|open_settings|open_panel|read_screen|back|home|submit|done\"," +
                     "\"id\":1,\"text\":\"\",\"direction\":\"down\",\"app\":\"\",\"section\":\"wifi\",\"panel\":\"notifications|quick_settings|recents\",\"summary\":\"Done\"}"
             )
         }
@@ -972,6 +989,7 @@ class ZenithAgentEngine(private val context: Context) {
                 "open_app" -> AgentAction.OpenApp(json.optString("app"))
                 "open_settings" -> AgentAction.OpenSettings(json.optString("section"))
                 "open_panel" -> AgentAction.OpenSystemPanel(json.optString("panel"))
+                "read_screen" -> AgentAction.ReadScreen
                 "back" -> AgentAction.Back
                 "home" -> AgentAction.Home
                 "submit" -> AgentAction.Submit
