@@ -27,12 +27,12 @@ object ZenithSafetyController {
 
     private val protectedPackageFragments = listOf(
         "wallet", "phonepe", "paytm", "mobikwik", "freecharge",
-        "bank", "banking", "upi", "bhim", " cred"
+        "bank", "banking", "upi", "bhim", "cred"
     )
 
     private val sensitiveControlPatterns = listOf(
         Regex("\\b(pay|payment|pay now|make payment)\\b", RegexOption.IGNORE_CASE),
-        Regex("\\b(buy|purchase|checkout|place order|confirm order)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\b(buy|purchase|checkout|place order|confirm order|confirm purchase)\\b", RegexOption.IGNORE_CASE),
         Regex("\\b(send|transfer|withdraw|deposit)\\b", RegexOption.IGNORE_CASE),
         Regex("\\b(delete|remove|erase|discard|empty trash)\\b", RegexOption.IGNORE_CASE),
         Regex("\\b(publish|post|share|submit|confirm)\\b", RegexOption.IGNORE_CASE),
