@@ -28,13 +28,13 @@ class ZenithInstalledAppRegistry(context: Context) {
 
     fun getApps(forceRefresh: Boolean = false): List<ZenithInstalledApp> {
         val now = System.currentTimeMillis()
-        if (!forceRefresh && cachedApps.isNotEmpty() && now - cachedAtMillis < CACHE_TTL_MS) {
+        if (!forceRefresh && cachedAtMillis > 0L && now - cachedAtMillis < CACHE_TTL_MS) {
             return cachedApps
         }
 
         return synchronized(lock) {
             val checkedAt = System.currentTimeMillis()
-            if (!forceRefresh && cachedApps.isNotEmpty() &&
+            if (!forceRefresh && cachedAtMillis > 0L &&
                 checkedAt - cachedAtMillis < CACHE_TTL_MS
             ) {
                 return@synchronized cachedApps
@@ -71,7 +71,7 @@ class ZenithInstalledAppRegistry(context: Context) {
 
         val apps = getApps()
         return apps.firstOrNull { canonical(normalize(it.label)) == wanted }
-            ?: if (apps.isEmpty()) null else getApps(forceRefresh = true)
+            ?: getApps(forceRefresh = true)
                 .firstOrNull { canonical(normalize(it.label)) == wanted }
     }
 
