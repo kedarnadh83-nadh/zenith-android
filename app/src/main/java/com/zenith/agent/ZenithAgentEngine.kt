@@ -956,12 +956,7 @@ class ZenithAgentEngine(private val context: Context) {
         elements: List<UiNodeItem>,
         screenshotB64: String?
     ): AgentAction? {
-        val listText = elements.joinToString("\n") {
-            "${it.id}: ${it.label} (class=${it.className}, viewId=${it.viewId}, " +
-                "clickable=${it.clickable}, editable=${it.editable}, enabled=${it.enabled}, " +
-                "scrollable=${it.scrollable}, selected=${it.selected}, focused=${it.focused}, " +
-                "checkable=${it.checkable}, checked=${it.checked}, bounds=${it.bounds.flattenToString()})"
-        }
+        val listText = ZenithScreenContextBuilder.buildElementList(elements)
         val prompt = buildString {
             if (previousConversation.isNotBlank()) {
                 append("Recent conversation context (use only to resolve references such as it, that, or there; ")
