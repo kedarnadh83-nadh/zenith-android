@@ -909,8 +909,8 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.OpenSystemPanel,
             is AgentAction.AdjustVolume,
             is AgentAction.MediaControl,
-            AgentAction.TakeScreenshot,
             AgentAction.ReadScreen,
+            AgentAction.TakeScreenshot -> true
             is AgentAction.ComposeSms,
             is AgentAction.ComposeSmsToContact,
             AgentAction.Back,
