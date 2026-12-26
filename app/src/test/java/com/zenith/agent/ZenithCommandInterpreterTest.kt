@@ -421,12 +421,20 @@ class ZenithCommandInterpreterTest {
             ZenithCommandInterpreter.parse("Hey Zenith, what time is it?", emptyList())
         )
         assertEquals(
+            AgentAction.SpeakDeviceInfo("time"),
+            ZenithCommandInterpreter.parse("what's the time", emptyList())
+        )
+        assertEquals(
             AgentAction.SpeakDeviceInfo("date"),
             ZenithCommandInterpreter.parse("what is today's date", emptyList())
         )
         assertEquals(
             AgentAction.SpeakDeviceInfo("battery"),
             ZenithCommandInterpreter.parse("battery percentage", emptyList())
+        )
+        assertEquals(
+            AgentAction.SpeakDeviceInfo("battery"),
+            ZenithCommandInterpreter.parse("what's my battery level", emptyList())
         )
         assertNull(ZenithCommandInterpreter.parse("tell me a joke", emptyList()))
     }
