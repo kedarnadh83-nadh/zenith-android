@@ -98,4 +98,22 @@ class ZenithCommandInterpreterTest {
         assertNull(ZenithCommandInterpreter.parse("message 123456789012345678 saying hello", emptyList()))
     }
 
+    @Test
+    fun namedRecipientCommandOpensAndroidContactPickerAction() {
+        assertEquals(
+            AgentAction.ComposeSmsToContact("Rahul", "I will call you later."),
+            ZenithCommandInterpreter.parse(
+                "Message Rahul saying I will call you later.",
+                emptyList()
+            )
+        )
+        assertEquals(
+            AgentAction.ComposeSmsToContact("Anita Sharma", "Are you available?"),
+            ZenithCommandInterpreter.parse(
+                "Send a text to Anita Sharma saying Are you available?",
+                emptyList()
+            )
+        )
+    }
+
 }
