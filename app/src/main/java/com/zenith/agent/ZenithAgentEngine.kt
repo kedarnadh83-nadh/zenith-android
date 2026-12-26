@@ -668,9 +668,22 @@ class ZenithAgentEngine(private val context: Context) {
                     ZenithOverlayService.updateStatus("Paused")
                     return false
                 }
-                withContext(Dispatchers.Main) {
+                val beforeSearch = withContext(Dispatchers.Main) {
+                    service.readScreenElements()
+                }
+                val submitted = withContext(Dispatchers.Main) {
                     service.searchInCurrentApp(action.query)
                 }
+                if (!submitted) return false
+                delay(700L)
+                val afterSearch = withContext(Dispatchers.Main) {
+                    service.readScreenElements()
+                }
+                val queryVisible = afterSearch.any {
+                    !it.password && it.label.contains(action.query.take(80), ignoreCase = true)
+                }
+                val resultsChanged = screenFingerprint(afterSearch) != screenFingerprint(beforeSearch)
+                queryVisible || resultsChanged
             }
             AgentAction.Back -> withContext(Dispatchers.Main) {
                 service.performGlobalAction(
@@ -756,14 +769,7 @@ class ZenithAgentEngine(private val context: Context) {
                 val activePackage = withContext(Dispatchers.Main) {
                     service.activePackageName()
                 }
-                val queryVisible = after.any {
-                    !it.password && it.label.contains(action.query.take(80), ignoreCase = true)
-                }
-                val newResultsVisible = after.any { item ->
-                    before.none { old -> old.label == item.label && old.bounds == item.bounds }
-                }
-                appInfo != null && activePackage == appInfo.packageName &&
-                    (queryVisible || newResultsVisible)
+                appInfo != null && activePackage == appInfo.packageName
             }
             is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
                 val currentPackage = service.activePackageName()
