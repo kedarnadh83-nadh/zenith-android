@@ -226,9 +226,9 @@ class ZenithAgentEngine(private val context: Context) {
 
         // Named recipients are selected in Android's contact picker; no READ_CONTACTS permission.
         if (action is AgentAction.ComposeSmsToContact) {
+            pauseListeningForExternalActivity("Choose contact")
             taskJob?.cancel()
             taskJob = scope.launch {
-                var status = "Choose contact"
                 try {
                     val picker = Intent(context, ZenithContactPickerActivity::class.java).apply {
                         putExtra(ZenithContactPickerActivity.EXTRA_MESSAGE, action.message)
@@ -236,17 +236,12 @@ class ZenithAgentEngine(private val context: Context) {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     withContext(Dispatchers.Main) { context.startActivity(picker) }
+                    conversationMemory.addAssistantResult(
+                        "Opened contact picker to choose " + action.contactName
+                    )
                 } catch (_: Exception) {
-                    status = "Retry"
-                }
-                mainHandler.post {
-                    if (sessionActive) {
-                        conversationMemory.addAssistantResult(
-                            if (status == "Choose contact") "Opened contact picker to choose " + action.contactName
-                            else "Could not open contact picker"
-                        )
-                        ZenithOverlayService.updateStatus(status)
-                        scheduleListen(900L)
+                    withContext(Dispatchers.Main) {
+                        ZenithOverlayService.updateStatus("Retry")
                     }
                 }
             }
@@ -256,9 +251,9 @@ class ZenithAgentEngine(private val context: Context) {
         // SMS drafting uses Android's system composer and does not require Accessibility.
         // ACTION_SENDTO opens a reviewable draft; ZENITH never transmits the message.
         if (action is AgentAction.ComposeSms) {
+            pauseListeningForExternalActivity("Review message")
             taskJob?.cancel()
             taskJob = scope.launch {
-                var status = "Review message"
                 try {
                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                         data = android.net.Uri.parse("smsto:" + action.phoneNumber)
@@ -266,27 +261,21 @@ class ZenithAgentEngine(private val context: Context) {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     val opened = withContext(Dispatchers.Main) {
-                        runCatching {
-                            if (intent.resolveActivity(context.packageManager) == null) {
-                                false
-                            } else {
-                                context.startActivity(intent)
-                                true
-                            }
-                        }.getOrDefault(false)
+                        intent.resolveActivity(context.packageManager)?.let {
+                            context.startActivity(intent)
+                            true
+                        } ?: false
                     }
-                    if (!opened) status = "Retry"
-                } catch (_: Exception) {
-                    status = "Retry"
-                } finally {
-                    mainHandler.post {
-                        if (sessionActive) {
-                            conversationMemory.addAssistantResult(
-                                if (status == "Review message") "SMS draft opened for review" else "Task result: " + status
-                            )
-                            ZenithOverlayService.updateStatus(status)
-                            scheduleListen(900L)
+                    if (opened) {
+                        conversationMemory.addAssistantResult("SMS draft opened for review")
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            ZenithOverlayService.updateStatus("Retry")
                         }
+                    }
+                } catch (_: Exception) {
+                    withContext(Dispatchers.Main) {
+                        ZenithOverlayService.updateStatus("Retry")
                     }
                 }
             }
@@ -863,6 +852,24 @@ class ZenithAgentEngine(private val context: Context) {
             }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    /**
+     * External system screens (contact picker and SMS composer) must not be
+     * listened to as command input. The user explicitly reactivates ZENITH
+     * after reviewing or cancelling the external screen.
+     */
+    private fun pauseListeningForExternalActivity(status: String) {
+        sessionActive = false
+        mainHandler.post {
+            pendingListen?.let(mainHandler::removeCallbacks)
+            pendingListen = null
+            recognitionInProgress = false
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
+            recognizer = null
+            ZenithOverlayService.updateStatus(status)
         }
     }
 
