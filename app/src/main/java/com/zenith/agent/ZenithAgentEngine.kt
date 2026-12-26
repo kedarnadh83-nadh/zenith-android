@@ -666,8 +666,11 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.Search -> {
                 val queryVisible = after.any { !it.password && it.label.contains(action.query.take(80), true) }
+                val newResultsVisible = after.any { item ->
+                    before.none { old -> old.label == item.label && old.bounds == item.bounds }
+                }
                 val screenChanged = screenFingerprint(after) != beforeSignature
-                queryVisible && screenChanged
+                screenChanged && (queryVisible || newResultsVisible)
             }
             is AgentAction.OpenApp -> withContext(Dispatchers.Main) {
                 val currentPackage = service.activePackageName()
