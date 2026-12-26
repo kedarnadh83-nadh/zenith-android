@@ -435,7 +435,20 @@ class ZenithAgentEngine(private val context: Context) {
                         service.activePackageName()
                     }
                     if (!executeAction(service, elements, action)) {
+                        val canReplan = recovery.onActionFailed()
+                        if (canReplan) {
+                            val fresh = withContext(Dispatchers.Main) {
+                                service.readScreenElements()
+                            }
+                            conversationMemory.addAssistantResult(
+                                "The previous action could not be executed. The screen was re-observed. " +
+                                    "Choose a different safe next action; do not repeat the failed action."
+                            )
+                            delay(180L)
+                            continue
+                        }
                         finalStatus = "Paused"
+                        resumeListening = true
                         return@launch
                     }
 
@@ -456,9 +469,16 @@ class ZenithAgentEngine(private val context: Context) {
                         )
                     }
                     if (!verified) {
-                        recovery.onActionFailed()
+                        val canReplan = recovery.onActionFailed()
+                        if (canReplan) {
+                            conversationMemory.addAssistantResult(
+                                "The previous action was not verified. Use the newly observed screen " +
+                                    "to choose a different safe next action; never replay it automatically."
+                            )
+                            continue
+                        }
                         finalStatus = "Paused"
-                        // Do not replay a failed action; resume listening for a fresh instruction.
+                        // Repeated failures pause; the same action is never replayed automatically.
                         resumeListening = true
                         return@launch
                     }
