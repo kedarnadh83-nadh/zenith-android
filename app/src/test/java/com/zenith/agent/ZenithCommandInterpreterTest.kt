@@ -223,6 +223,33 @@ class ZenithCommandInterpreterTest {
     }
 
     @Test
+    fun routesExplicitSystemSettingsCommandsToSupportedPages() {
+        assertEquals(
+            AgentAction.OpenSettings("wifi"),
+            ZenithCommandInterpreter.parse("Hey Zenith, open Wi-Fi settings", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSettings("bluetooth"),
+            ZenithCommandInterpreter.parse("show Bluetooth settings", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSettings("display"),
+            ZenithCommandInterpreter.parse("open display settings", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSettings("location"),
+            ZenithCommandInterpreter.parse("go to location settings", emptyList())
+        )
+        assertEquals(
+            AgentAction.OpenSettings("general"),
+            ZenithCommandInterpreter.parse("open settings", emptyList())
+        )
+        assertNull(
+            ZenithCommandInterpreter.parse("open unsupported settings", emptyList())
+        )
+    }
+
+    @Test
     fun acceptsNaturalAppLaunchPhrasing() {
         assertEquals(
             AgentAction.OpenApp("YouTube"),
