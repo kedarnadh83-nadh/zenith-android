@@ -224,6 +224,35 @@ class ZenithAgentEngine(private val context: Context) {
         val installedLabels = installedApps.getApps().map { it.label }
         val action = ZenithCommandInterpreter.parse(spoken, installedLabels) ?: return false
 
+        // Named recipients are selected in Android's contact picker; no READ_CONTACTS permission.
+        if (action is AgentAction.ComposeSmsToContact) {
+            taskJob?.cancel()
+            taskJob = scope.launch {
+                var status = "Choose contact"
+                try {
+                    val picker = Intent(context, ZenithContactPickerActivity::class.java).apply {
+                        putExtra(ZenithContactPickerActivity.EXTRA_MESSAGE, action.message)
+                        putExtra(ZenithContactPickerActivity.EXTRA_REQUESTED_NAME, action.contactName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    withContext(Dispatchers.Main) { context.startActivity(picker) }
+                } catch (_: Exception) {
+                    status = "Retry"
+                }
+                mainHandler.post {
+                    if (sessionActive) {
+                        conversationMemory.addAssistantResult(
+                            if (status == "Choose contact") "Opened contact picker to choose " + action.contactName
+                            else "Could not open contact picker"
+                        )
+                        ZenithOverlayService.updateStatus(status)
+                        scheduleListen(900L)
+                    }
+                }
+            }
+            return true
+        }
+
         // SMS drafting uses Android's system composer and does not require Accessibility.
         // ACTION_SENDTO opens a reviewable draft; ZENITH never transmits the message.
         if (action is AgentAction.ComposeSms) {
@@ -651,7 +680,8 @@ class ZenithAgentEngine(private val context: Context) {
                     withContext(Dispatchers.Main) { service.typeIntoFocusedField(action.text) }
                 }
             }
-            is AgentAction.ComposeSms -> false
+            is AgentAction.ComposeSms,
+            is AgentAction.ComposeSmsToContact -> false
             is AgentAction.Search -> {
                 if (action.query.isBlank() || action.query.length > 300) return false
                 val searchedInApp = withContext(Dispatchers.Main) {
@@ -711,6 +741,7 @@ class ZenithAgentEngine(private val context: Context) {
             is AgentAction.Tap,
             is AgentAction.Scroll,
             is AgentAction.ComposeSms,
+            is AgentAction.ComposeSmsToContact,
             AgentAction.Back,
             AgentAction.Home,
             AgentAction.Submit -> screenFingerprint(after) != beforeSignature
