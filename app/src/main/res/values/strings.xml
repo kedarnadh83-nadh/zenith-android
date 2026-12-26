@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Zenith</string>
+    <string name="accessibility_desc">Reads visible controls and executes voice-requested taps, typing, and scrolling with confirmation pauses on sensitive actions.</string>
+</resources>
