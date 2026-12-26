@@ -41,6 +41,7 @@ class ZenithAgentEngine(private val context: Context) {
     @Volatile private var sessionActive = false
     private var recognitionInProgress = false
     private val conversationMemory = ZenithConversationMemory()
+    private val installedApps = ZenithInstalledAppRegistry(context)
     private val maxSteps = 12
 
     /**
@@ -220,11 +221,7 @@ class ZenithAgentEngine(private val context: Context) {
      * Ambiguous or complex requests are passed to the AI planner unchanged.
      */
     private fun tryHandleLocalCommand(spoken: String): Boolean {
-        val installedLabels = runCatching {
-            context.packageManager.getInstalledApplications(0).map {
-                context.packageManager.getApplicationLabel(it).toString()
-            }
-        }.getOrDefault(emptyList())
+        val installedLabels = installedApps.getApps().map { it.label }
         val action = ZenithCommandInterpreter.parse(spoken, installedLabels) ?: return false
         val service = ZenithAccessibilityService.instance ?: return false
 
@@ -233,10 +230,7 @@ class ZenithAgentEngine(private val context: Context) {
             var status = "Done"
             try {
                 if (action is AgentAction.OpenApp) {
-                    val appInfo = context.packageManager.getInstalledApplications(0)
-                        .firstOrNull {
-                            context.packageManager.getApplicationLabel(it).toString() == action.appName
-                        }
+                    val appInfo = installedApps.findByLabel(action.appName)
                     val packageName = appInfo?.packageName
                     if (packageName.isNullOrBlank() ||
                         !ZenithSafetyController.evaluateAppLaunch(packageName).allowed
@@ -582,15 +576,12 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.OpenApp -> {
                 if (action.appName.isBlank() || action.appName.length > 80) return false
-                val pm = context.packageManager
-                val match = pm.getInstalledApplications(0).firstOrNull {
-                    pm.getApplicationLabel(it).toString().equals(action.appName, ignoreCase = true)
-                } ?: return false
+                val match = installedApps.findByLabel(action.appName) ?: return false
                 if (!ZenithSafetyController.evaluateAppLaunch(match.packageName).allowed) {
                     ZenithOverlayService.updateStatus("Paused")
                     return false
                 }
-                val launch = pm.getLaunchIntentForPackage(match.packageName) ?: return false
+                val launch = context.packageManager.getLaunchIntentForPackage(match.packageName) ?: return false
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(launch) }.isSuccess
             }
