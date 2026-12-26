@@ -32,5 +32,6 @@ sealed class AgentAction {
     data class OpenApp(val appName: String) : AgentAction()
     object Back : AgentAction()
     object Home : AgentAction()
+    object Submit : AgentAction()
     data class Done(val summary: String) : AgentAction()
 }
