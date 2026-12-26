@@ -48,6 +48,8 @@ class ZenithAgentEngine(private val context: Context) {
      * between commands, but never starts itself after the user stops it.
      */
     fun listenByVoice() {
+        // A fresh activation starts a fresh conversational context.
+        conversationMemory.clear()
         sessionActive = true
         mainHandler.post {
             if (sessionActive) startListeningInternal()
