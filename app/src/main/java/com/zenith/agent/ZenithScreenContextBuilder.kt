@@ -112,7 +112,10 @@ internal object ZenithScreenContextBuilder {
             append("Prioritized visible elements: ${selected.size} of ${elements.size} (password fields excluded)\n")
             selected.forEach { index ->
                 val node = elements[index]
-                val position = positionHint(\n                    node.bounds.exactCenterX() / screenWidth.toFloat(),\n                    node.bounds.exactCenterY() / screenHeight.toFloat()\n                )
+                val position = positionHint(
+                    node.bounds.exactCenterX() / screenWidth.toFloat(),
+                    node.bounds.exactCenterY() / screenHeight.toFloat()
+                )
                 append(
                     "${node.id}: ${node.label} (position=$position, class=${node.className}, viewId=${node.viewId}, " +
                         "clickable=${node.clickable}, editable=${node.editable}, enabled=${node.enabled}, " +
