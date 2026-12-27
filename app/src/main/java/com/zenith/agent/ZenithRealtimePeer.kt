@@ -13,6 +13,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -99,6 +100,7 @@ class ZenithRealtimePeer(
     private val delegationLock = Any()
     private val handledDelegationIds = LinkedHashSet<String>()
     private val delegatedCommandInProgress = AtomicBoolean(false)
+    private var interruptionWatchJob: Job? = null
 
     private val peerEvents = object : ZenithPeerEvents() {
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
@@ -148,7 +150,9 @@ class ZenithRealtimePeer(
                     val delta = event.optString("delta")
                     val startMs = event.optLong("start_ms", -1L)
                     val endMs = event.optLong("end_ms", -1L)
-                    transcriptBuffer.append(eventId, delta, startMs, endMs)
+                    if (transcriptBuffer.append(eventId, delta, startMs, endMs)) {
+                        scheduleVoiceInterruptionCheck(endMs)
+                    }
                     status("Listening")
                 }
                 "session.delegation.created" -> {
@@ -173,6 +177,26 @@ class ZenithRealtimePeer(
                     endFromRemote()
                 }
                 "error" -> fail("Live AI reported an error")
+            }
+        }
+    }
+
+    /**
+     * Watch only explicit cancellation phrases while a delegated phone task is
+     * active. GPT-Live may choose not to create a client delegation for "stop",
+     * so local transcript recognition provides an independent interruption path.
+     * The check is debounced because transcript events arrive as partial deltas.
+     */
+    private fun scheduleVoiceInterruptionCheck(endMs: Long) {
+        if (closing.get() || !delegatedCommandInProgress.get()) return
+        interruptionWatchJob?.cancel()
+        interruptionWatchJob = scope.launch {
+            delay(1_100L)
+            if (closing.get() || !delegatedCommandInProgress.get()) return@launch
+            val instruction = transcriptBuffer.snapshotLatestUtteranceThrough(endMs)
+            if (!LiveInterruptionCommand.isCancelInstruction(instruction)) return@launch
+            ZenithOverlayService.cancelLiveDelegatedTask { cancelled ->
+                if (cancelled) status("Phone task cancelled by voice")
             }
         }
     }

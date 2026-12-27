@@ -77,6 +77,34 @@ class LiveTranscriptBuffer(
         return selected.joinToString(separator = "") { it.delta }.trim()
     }
 
+    /**
+     * Non-consuming snapshot of the latest contiguous utterance ending near
+     * the supplied transcript offset. Used for local stop-word detection while
+     * a delegated phone task is active, even if the model does not delegate it.
+     */
+    @Synchronized
+    fun snapshotLatestUtteranceThrough(
+        offsetMs: Long,
+        maxGapMs: Long = 2_500L,
+        maxAgeMs: Long = 8_000L
+    ): String {
+        if (offsetMs < 0L || maxGapMs < 0L || maxAgeMs < 0L) return ""
+        val eligible = fragments.filter { it.startMs <= offsetMs }
+        if (eligible.isEmpty()) return ""
+        val latest = eligible.last()
+        if (offsetMs - latest.endMs > maxAgeMs) return ""
+        val selected = ArrayList<Fragment>()
+        selected.add(latest)
+        for (index in eligible.size - 2 downTo 0) {
+            val candidate = eligible[index]
+            val next = selected.first()
+            val gap = (next.startMs - candidate.endMs).coerceAtLeast(0L)
+            if (gap > maxGapMs) break
+            selected.add(0, candidate)
+        }
+        return selected.joinToString(separator = "") { it.delta }.trim()
+    }
+
     /** Snapshot recent transcript context without consuming the buffered fragments. */
     @Synchronized
     fun snapshotThrough(

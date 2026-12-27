@@ -69,6 +69,30 @@ class LiveTranscriptBufferTest {
     }
 
     @Test
+    fun latestUtteranceSnapshotIsNonConsumingAndSplitsLongPauses() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("old-a", "Earlier question ", 100, 400)
+        buffer.append("old-b", "about weather", 400, 900)
+        buffer.append("new-a", "Stop ", 5_000, 5_200)
+        buffer.append("new-b", "this task", 5_200, 5_700)
+
+        assertEquals("Stop this task", buffer.snapshotLatestUtteranceThrough(6_000))
+        assertEquals(4, buffer.fragmentCount())
+        assertEquals("Stop this task", buffer.snapshotLatestUtteranceThrough(6_000))
+    }
+
+    @Test
+    fun latestUtteranceSnapshotRejectsStaleAndFutureFragments() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("old", "Stop", 100, 500)
+        buffer.append("future", "cancel", 9_000, 9_500)
+
+        assertEquals("", buffer.snapshotLatestUtteranceThrough(8_000, maxAgeMs = 2_000))
+        assertEquals("", buffer.snapshotLatestUtteranceThrough(-1))
+        assertEquals(2, buffer.fragmentCount())
+    }
+
+    @Test
     fun clearRemovesAllFragmentsAndDeduplicationState() {
         val buffer = LiveTranscriptBuffer()
         buffer.append("a", "First", 0, 1)
