@@ -263,13 +263,13 @@ class ZenithRealtimePeer(
 
     private fun endFromRemote() {
         if (!closing.compareAndSet(false, true)) return
-        mainHandler.post {
-            onStatus("Live session ended")
-            if (endedNotified.compareAndSet(false, true)) onEnded()
-        }
         scope.cancel()
         cleanupScope.launch {
             cleanup()
+            mainHandler.post {
+                onStatus("Live session ended")
+                if (endedNotified.compareAndSet(false, true)) onEnded()
+            }
             worker.close()
             cleanupScope.cancel()
         }
@@ -277,14 +277,14 @@ class ZenithRealtimePeer(
 
     private fun fail(message: String) {
         if (!closing.compareAndSet(false, true)) return
-        mainHandler.post {
-            onStatus(message)
-            if (endedNotified.compareAndSet(false, true)) onEnded()
-        }
         scope.cancel()
         cleanupScope.launch {
             closeRemoteSession()
             cleanup()
+            mainHandler.post {
+                onStatus(message)
+                if (endedNotified.compareAndSet(false, true)) onEnded()
+            }
             worker.close()
             cleanupScope.cancel()
         }

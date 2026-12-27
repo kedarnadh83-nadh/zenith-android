@@ -44,6 +44,7 @@ class ZenithRealtimeService : Service() {
                     intent.getParcelableExtra(EXTRA_PERMISSION_DATA)
                 }
                 if (permissionData == null) {
+                    ZenithOverlayService.resumeVoiceAfterLiveSession()
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -51,7 +52,11 @@ class ZenithRealtimeService : Service() {
                     this,
                     permissionData,
                     { status -> updateStatus(status) },
-                    { stopSelf() }
+                    {
+                        peer = null
+                        ZenithOverlayService.resumeVoiceAfterLiveSession()
+                        stopSelf()
+                    }
                 ).also { it.start() }
                 return START_NOT_STICKY
             }
@@ -94,19 +99,26 @@ class ZenithRealtimeService : Service() {
     }
 
     private fun updateStatus(status: String) {
-        if (stopping.get()) return
-        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .notify(NOTIFICATION_ID, buildNotification(status))
+        val terminal = status == "Paused" || status.startsWith("Paused ·")
+        if (stopping.get() && !terminal) return
+        if (terminal) {
+            peer = null
+            ZenithOverlayService.resumeVoiceAfterLiveSession()
+        }
+        if (!stopping.get()) {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .notify(NOTIFICATION_ID, buildNotification(status))
+        }
         ZenithOverlayService.updateStatus(status)
     }
 
     private fun stopSession() {
         if (!stopping.compareAndSet(false, true)) return
         peer?.stop()
-        peer = null
     }
 
     override fun onDestroy() {
+        if (peer == null) ZenithOverlayService.resumeVoiceAfterLiveSession()
         stopSession()
         stopForeground(true)
         super.onDestroy()

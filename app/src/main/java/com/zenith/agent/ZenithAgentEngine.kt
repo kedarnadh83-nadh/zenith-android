@@ -43,6 +43,8 @@ class ZenithAgentEngine(private val context: Context) {
     private var taskJob: Job? = null
     private var pendingListen: Runnable? = null
     @Volatile private var sessionActive = false
+    @Volatile private var pausedForLiveSession = false
+    private var resumeListeningAfterLive = false
     private var recognitionInProgress = false
     private val conversationMemory = ZenithConversationMemory()
     private val installedApps = ZenithInstalledAppRegistry(context)
@@ -54,6 +56,7 @@ class ZenithAgentEngine(private val context: Context) {
      * between commands, but never starts itself after the user stops it.
      */
     fun listenByVoice() {
+        if (pausedForLiveSession) return
         // A fresh activation starts a fresh conversational context.
         conversationMemory.clear()
         sessionActive = true
@@ -97,6 +100,7 @@ class ZenithAgentEngine(private val context: Context) {
 
             override fun onResults(results: Bundle?) {
                 recognitionInProgress = false
+                if (pausedForLiveSession) return
                 val spoken = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
@@ -111,6 +115,7 @@ class ZenithAgentEngine(private val context: Context) {
 
             override fun onError(error: Int) {
                 recognitionInProgress = false
+                if (pausedForLiveSession) return
                 when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                         ZenithOverlayService.updateStatus("Allow mic")
@@ -149,7 +154,7 @@ class ZenithAgentEngine(private val context: Context) {
     }
 
     private fun startListeningInternal() {
-        if (!sessionActive || recognitionInProgress || taskJob?.isActive == true) return
+        if (!sessionActive || pausedForLiveSession || recognitionInProgress || taskJob?.isActive == true) return
         if (!ensureRecognizer()) return
 
         val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -182,7 +187,7 @@ class ZenithAgentEngine(private val context: Context) {
     }
 
     private fun scheduleListen(delayMs: Long) {
-        if (!sessionActive) return
+        if (!sessionActive || pausedForLiveSession) return
         mainHandler.post {
             pendingListen?.let(mainHandler::removeCallbacks)
             val next = Runnable {
@@ -1214,8 +1219,35 @@ class ZenithAgentEngine(private val context: Context) {
         }
     }
 
+    fun pauseForLiveSession(): Boolean {
+        if (taskJob?.isActive == true) return false
+        if (pausedForLiveSession) return true
+        resumeListeningAfterLive = sessionActive
+        pausedForLiveSession = true
+        mainHandler.post {
+            pendingListen?.let(mainHandler::removeCallbacks)
+            pendingListen = null
+            recognitionInProgress = false
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
+            recognizer = null
+            ZenithOverlayService.updateStatus("Live AI microphone active")
+        }
+        return true
+    }
+
+    fun resumeVoiceAfterLiveSession() {
+        if (!pausedForLiveSession) return
+        pausedForLiveSession = false
+        val shouldResume = resumeListeningAfterLive && sessionActive
+        resumeListeningAfterLive = false
+        if (shouldResume) scheduleListen(500L)
+    }
+
     fun stop() {
         sessionActive = false
+        pausedForLiveSession = false
+        resumeListeningAfterLive = false
         taskJob?.cancel()
         taskJob = null
         mainHandler.post {

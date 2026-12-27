@@ -48,8 +48,12 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val permissionData = result.data
             if (result.resultCode == Activity.RESULT_OK && permissionData != null) {
-                // The live peer needs exclusive microphone access.
-                stopService(Intent(this, ZenithOverlayService::class.java))
+                // Keep the existing command engine alive, but release its local
+                // SpeechRecognizer so GPT-Live is the only microphone consumer.
+                if (!ZenithOverlayService.pauseVoiceForLiveSession()) {
+                    Toast.makeText(this, "Finish the current ZENITH task before starting live mode", Toast.LENGTH_LONG).show()
+                    return@registerForActivityResult
+                }
                 val liveIntent = Intent(this, ZenithRealtimeService::class.java).apply {
                     action = ZenithRealtimeService.ACTION_START
                     putExtra(ZenithRealtimeService.EXTRA_PERMISSION_DATA, permissionData)
@@ -58,6 +62,7 @@ class MainActivity : AppCompatActivity() {
                     ContextCompat.startForegroundService(this, liveIntent)
                     Toast.makeText(this, "Starting user-approved live AI session", Toast.LENGTH_SHORT).show()
                 } catch (_: Exception) {
+                    ZenithOverlayService.resumeVoiceAfterLiveSession()
                     Toast.makeText(this, "ZENITH could not start the live session", Toast.LENGTH_LONG).show()
                 }
             } else {
