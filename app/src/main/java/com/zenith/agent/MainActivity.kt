@@ -7,6 +7,8 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -24,6 +26,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
@@ -38,6 +41,28 @@ class MainActivity : AppCompatActivity() {
     private var pulseAnimator: ObjectAnimator? = null
     private var haloView: View? = null
     private var circleView: FrameLayout? = null
+
+    // Screen capture is requested only after the user explicitly taps the
+    // dedicated live-session control. Android displays its own consent UI.
+    private val screenCaptureLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val permissionData = result.data
+            if (result.resultCode == Activity.RESULT_OK && permissionData != null) {
+                val captureIntent = Intent(this, ZenithScreenCaptureService::class.java).apply {
+                    action = ZenithScreenCaptureService.ACTION_START
+                    putExtra(ZenithScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(ZenithScreenCaptureService.EXTRA_PERMISSION_DATA, permissionData)
+                }
+                try {
+                    ContextCompat.startForegroundService(this, captureIntent)
+                    Toast.makeText(this, "Live screen session started", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "ZENITH could not start screen sharing", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(this, "Screen sharing was not started", Toast.LENGTH_SHORT).show()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,6 +164,34 @@ class MainActivity : AppCompatActivity() {
         stage.addView(outerRing)
         stage.addView(circle)
         root.addView(stage)
+
+        val liveButton = TextView(this).apply {
+            text = "Start live screen session"
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.rgb(30, 64, 110))
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(13), dp(22), dp(13))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), Color.rgb(205, 218, 236))
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Start a user-approved live screen sharing session"
+            setOnClickListener { requestLiveScreenCapture() }
+        }
+        root.addView(
+            liveButton,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(54)
+            }
+        )
         setContentView(root)
 
         pulseAnimator = ObjectAnimator.ofPropertyValuesHolder(
@@ -182,6 +235,11 @@ class MainActivity : AppCompatActivity() {
             !accessibilityEnabled -> "ZENITH needs Accessibility permission. Tap to set it up."
             else -> "Activate ZENITH voice assistant. Long press for AI settings."
         }
+    }
+
+    private fun requestLiveScreenCapture() {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
     }
 
     private fun activateZenith() {
