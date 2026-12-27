@@ -160,7 +160,13 @@ class ZenithAgentEngine(private val context: Context) {
     }
 
     private fun startListeningInternal() {
-        if (!sessionActive || pausedForLiveSession || recognitionInProgress || taskJob?.isActive == true) return
+        if (!sessionActive || pausedForLiveSession || recognitionInProgress) return
+        // A cancelled coroutine may still be unwinding a blocking operation.
+        // Do not start a second command until its finally block has completed.
+        if (taskJob?.isCompleted == false) {
+            scheduleListen(300L)
+            return
+        }
         if (!ensureRecognizer()) return
 
         val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -381,8 +387,10 @@ class ZenithAgentEngine(private val context: Context) {
                 status = "Retry"
             } finally {
                 mainHandler.post {
+                    val taskStillCurrent = liveToken == null ||
+                        (liveToken == activeLiveTaskToken && liveTaskTokenGate.isCurrent(liveToken))
                     completeLiveTask(status, liveToken)
-                    if (sessionActive) {
+                    if (taskStillCurrent && sessionActive) {
                         conversationMemory.addAssistantResult("Task result: $status")
                         ZenithOverlayService.updateStatus(status)
                         scheduleListen(700L)
@@ -568,8 +576,10 @@ class ZenithAgentEngine(private val context: Context) {
                 resumeListening = true
             } finally {
                 mainHandler.post {
+                    val taskStillCurrent = liveToken == null ||
+                        (liveToken == activeLiveTaskToken && liveTaskTokenGate.isCurrent(liveToken))
                     completeLiveTask(finalStatus, liveToken)
-                    if (sessionActive) {
+                    if (taskStillCurrent && sessionActive) {
                         conversationMemory.addAssistantResult("Task result: $finalStatus")
                         ZenithOverlayService.updateStatus(finalStatus)
                         if (resumeListening) scheduleListen(1100L)
@@ -1252,7 +1262,7 @@ class ZenithAgentEngine(private val context: Context) {
     ): Boolean {
         if (!pausedForLiveSession || spoken.isBlank() || spoken.length > 1200) return false
         mainHandler.post {
-            if (!pausedForLiveSession || taskJob?.isActive == true) {
+            if (!pausedForLiveSession || taskJob?.isCompleted == false) {
                 onComplete("ZENITH is busy or no longer in live mode. No action was started.")
                 return@post
             }
@@ -1298,11 +1308,12 @@ class ZenithAgentEngine(private val context: Context) {
         activeLiveTaskToken = null
         liveTaskCallback = null
         taskJob?.cancel()
-        taskJob = null
+        // Keep the Job reference until cancellation has fully unwound; the
+        // listener and next delegated task both wait for isCompleted.
     }
 
     fun pauseForLiveSession(): Boolean {
-        if (taskJob?.isActive == true) return false
+        if (taskJob?.isCompleted == false) return false
         if (pausedForLiveSession) return true
         resumeListeningAfterLive = sessionActive
         pausedForLiveSession = true
