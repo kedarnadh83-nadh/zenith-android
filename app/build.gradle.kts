@@ -35,5 +35,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Skydive/Joyride live transport and embedded command runtime. Both are
+    // integrated behind Android 11-compatible ZENITH adapters.
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
+    implementation("io.github.dokar3:quickjs-kt-android:1.0.3")
     testImplementation("junit:junit:4.13.2")
 }
