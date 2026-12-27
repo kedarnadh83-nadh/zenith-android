@@ -45,6 +45,7 @@ class ZenithAgentEngine(private val context: Context) {
     private var pendingListen: Runnable? = null
     @Volatile private var sessionActive = false
     @Volatile private var pausedForLiveSession = false
+    private var pausedForExternalActivity = false
     private var resumeListeningAfterLive = false
     private var recognitionInProgress = false
     private val conversationMemory = ZenithConversationMemory()
@@ -63,6 +64,7 @@ class ZenithAgentEngine(private val context: Context) {
         if (pausedForLiveSession) return
         // A fresh activation starts a fresh conversational context.
         conversationMemory.clear()
+        pausedForExternalActivity = false
         sessionActive = true
         mainHandler.post {
             if (sessionActive) startListeningInternal()
@@ -1226,6 +1228,7 @@ class ZenithAgentEngine(private val context: Context) {
      */
     private fun pauseListeningForExternalActivity(status: String) {
         sessionActive = false
+        pausedForExternalActivity = true
         mainHandler.post {
             pendingListen?.let(mainHandler::removeCallbacks)
             pendingListen = null
@@ -1325,8 +1328,9 @@ class ZenithAgentEngine(private val context: Context) {
         pausedForLiveSession = false
         // A delegated command temporarily activates the planner even when local
         // listening was off. Restore the exact pre-live listening state.
-        val shouldResume = resumeListeningAfterLive
+        val shouldResume = resumeListeningAfterLive && !pausedForExternalActivity
         resumeListeningAfterLive = false
+        pausedForExternalActivity = false
         sessionActive = shouldResume
         if (shouldResume) scheduleListen(500L)
     }
@@ -1336,6 +1340,7 @@ class ZenithAgentEngine(private val context: Context) {
         liveTaskTokenGate.invalidate()
         activeLiveTaskToken = null
         liveTaskCallback = null
+        pausedForExternalActivity = false
         sessionActive = false
         pausedForLiveSession = false
         resumeListeningAfterLive = false

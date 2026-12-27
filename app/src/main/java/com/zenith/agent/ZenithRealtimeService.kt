@@ -117,7 +117,7 @@ class ZenithRealtimeService : Service() {
     private fun stopSession() {
         if (!stopping.compareAndSet(false, true)) return
         ZenithOverlayService.endLiveSession()
-        ZenithOverlayService.resumeVoiceAfterLiveSession()
+        // Resume local microphone only after the peer has completed cleanup.
         peer?.stop()
     }
 
