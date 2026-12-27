@@ -45,7 +45,11 @@ The Android app stores its broker token with Android Keystore-backed encryption.
 
 ## Current capability boundary
 
-The live mode can hold a spoken GPT-Live conversation about the shared screen. It currently does **not** convert that conversation into commands for ZENITH's phone-control engine. The separate local ZENITH voice-command mode continues to use its existing command interpreter and safety checks. Do not describe live conversation as autonomous phone control.
+The broker configures GPT-Live **client delegation**. When GPT-Live delegates a phone-action request, the Android app assembles the user's transcript fragments up to the delegation timestamp and passes the resulting instruction into ZENITH's existing local command interpreter and planner. ZENITH returns a task status to GPT-Live through `session.commentary.append`.
+
+This is a bounded integration, not unrestricted Skydive parity. The local engine still requires its configured AI endpoint/key for planner-driven tasks and an enabled Android Accessibility service. It applies its existing protected-screen checks, action allowlist, fresh target matching, and post-action verification. Unsupported actions are rejected or reported as incomplete. SMS remains a reviewable system draft; ZENITH does not send it. A task is not reported as complete unless the local engine reports its verified result.
+
+The app does not yet have an end-to-end test against a deployed broker and real GPT-Live session. Transcript timing, delegation decisions, Android accessibility execution, and spoken result delivery must be verified on the target phone before relying on this feature.
 
 The broker's in-process rate limit is not a distributed quota. For a multi-instance deployment, add shared rate limiting, per-device identity, monitoring, request-abuse controls, and provider-side usage limits. The bearer token is a personal-device gate, not a full multi-user identity system.
 

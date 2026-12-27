@@ -250,7 +250,7 @@ class ZenithAgentEngine(private val context: Context) {
             pauseListeningForExternalActivity("Choose contact")
             taskJob?.cancel()
             taskJob = scope.launch {
-                var resultStatus = "Paused · contact picker opened; choose a contact and review before continuing"
+                var resultStatus = "Retry"
                 try {
                     val picker = Intent(context, ZenithContactPickerActivity::class.java).apply {
                         putExtra(ZenithContactPickerActivity.EXTRA_MESSAGE, action.message)
