@@ -936,7 +936,9 @@ class ZenithAgentEngine(private val context: Context) {
     suspend fun executeLiveCommand(
         service: ZenithAccessibilityService,
         method: String,
-        params: JSONObject
+        params: JSONObject,
+        frameWidth: Int,
+        frameHeight: Int
     ): Boolean = liveCommandMutex.withLock {
         val beforePackage = withContext(Dispatchers.Main) {
             service.activePackageName()
@@ -976,7 +978,8 @@ class ZenithAgentEngine(private val context: Context) {
             if (value !== JSONObject.NULL) payload[key] = value
         }
         val action = ZenithLiveCommandMapper.map(
-            method, payload, liveTargets, metrics.widthPixels, metrics.heightPixels
+            method, payload, liveTargets, frameWidth, frameHeight,
+            metrics.widthPixels, metrics.heightPixels
         ) ?: return@withLock false
 
         val beforeSignature = screenFingerprint(before)
