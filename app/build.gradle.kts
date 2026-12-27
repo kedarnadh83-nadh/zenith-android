@@ -1,11 +1,13 @@
 plugins {
-    id("com.android.application") version "8.5.2"
-    id("org.jetbrains.kotlin.android") version "1.9.24"
+    id("com.android.application") version "8.10.0"
+    id("org.jetbrains.kotlin.android") version "2.2.20"
 }
 
 android {
     namespace = "com.zenith.agent"
-    compileSdk = 34
+    // compileSdk is a build-time API surface only. minSdk stays 24 (Android 7.0+)
+    // and targetSdk stays 34, so Android 11 remains a supported runtime target.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.zenith.agent"
