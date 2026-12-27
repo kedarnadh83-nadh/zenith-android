@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
@@ -88,6 +89,7 @@ class ZenithRealtimePeer(
     private var screenCapturer: ScreenCapturerAndroid? = null
     private var eventChannel: DataChannel? = null
     private val sessionStarted = CompletableDeferred<Unit>()
+    private val sessionClosed = CompletableDeferred<Unit>()
 
     private val peerEvents = object : ZenithPeerEvents() {
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
@@ -123,10 +125,17 @@ class ZenithRealtimePeer(
                     if (!sessionStarted.isCompleted) sessionStarted.complete(Unit)
                     status("Live AI connected")
                 }
-                "response.output_audio.delta" -> status("Live AI speaking")
-                "response.done" -> status("Live AI connected")
+                "session.output_transcript.delta" -> status("Live AI speaking")
+                "session.input_transcript.delta" -> status("Listening")
+                "session.usage.updated" -> {
+                    val seconds = event.optJSONObject("usage")?.optInt("seconds", -1) ?: -1
+                    if (seconds >= 0) status("Live AI connected · ${seconds}s used")
+                }
+                "session.closed" -> {
+                    if (!sessionClosed.isCompleted) sessionClosed.complete(Unit)
+                    endFromRemote()
+                }
                 "error" -> fail("Live AI reported an error")
-                "session.finished", "session.closed" -> fail("Live AI session ended")
             }
         }
     }
@@ -204,10 +213,14 @@ class ZenithRealtimePeer(
                     )
                 }.await()
                 check(!closing.get()) { "Live session was stopped" }
-                checkNotNull(audioTrack).setEnabled(true)
-                checkNotNull(screenCapturer).startCapture(width, height, 10)
+
+                // WebRTC starts the Live session during SDP exchange. Wait for the
+                // documented readiness event before sending microphone or screen media.
                 status("Waiting for live AI")
                 withTimeout(20_000L) { sessionStarted.await() }
+                check(!closing.get()) { "Live session was stopped" }
+                checkNotNull(audioTrack).setEnabled(true)
+                checkNotNull(screenCapturer).startCapture(width, height, 10)
                 status("Live AI connected")
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -221,8 +234,42 @@ class ZenithRealtimePeer(
         if (!closing.compareAndSet(false, true)) return
         scope.cancel()
         cleanupScope.launch {
+            val finalized = closeRemoteSession()
             cleanup()
-            mainHandler.post { onStatus("Paused") }
+            mainHandler.post {
+                onStatus(if (finalized) "Paused" else "Paused · session close unconfirmed")
+            }
+            worker.close()
+            cleanupScope.cancel()
+        }
+    }
+
+    private suspend fun closeRemoteSession(): Boolean {
+        if (!sessionStarted.isCompleted) return false
+        val channel = eventChannel ?: return false
+        if (channel.state() != DataChannel.State.OPEN) return false
+        val closeEvent = """{"type":"session.close","event_id":"zenith_close"}"""
+        val sent = runCatching {
+            channel.send(
+                DataChannel.Buffer(
+                    ByteBuffer.wrap(closeEvent.toByteArray(Charsets.UTF_8)),
+                    false
+                )
+            )
+        }.getOrDefault(false)
+        if (!sent) return false
+        return withTimeoutOrNull(4_000L) { sessionClosed.await(); true } ?: false
+    }
+
+    private fun endFromRemote() {
+        if (!closing.compareAndSet(false, true)) return
+        mainHandler.post {
+            onStatus("Live session ended")
+            if (endedNotified.compareAndSet(false, true)) onEnded()
+        }
+        scope.cancel()
+        cleanupScope.launch {
+            cleanup()
             worker.close()
             cleanupScope.cancel()
         }
@@ -236,6 +283,7 @@ class ZenithRealtimePeer(
         }
         scope.cancel()
         cleanupScope.launch {
+            closeRemoteSession()
             cleanup()
             worker.close()
             cleanupScope.cancel()
