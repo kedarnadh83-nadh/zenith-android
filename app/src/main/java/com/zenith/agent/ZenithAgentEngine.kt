@@ -312,7 +312,7 @@ class ZenithAgentEngine(private val context: Context) {
                         ZenithOverlayService.updateStatus("Retry")
                     }
                 } finally {
-                    withContext(Dispatchers.Main) { completeLiveTask(resultStatus) }
+                    withContext(Dispatchers.Main) { completeLiveTask(resultStatus, liveToken) }
                 }
             }
             return true
