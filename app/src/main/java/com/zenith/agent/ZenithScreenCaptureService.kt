@@ -101,6 +101,7 @@ class ZenithScreenCaptureService : Service() {
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = manager.getMediaProjection(resultCode, permissionData)
+                ?: throw IllegalStateException("Android did not provide a screen projection")
             projection = mediaProjection
 
             val metrics = resources.displayMetrics
