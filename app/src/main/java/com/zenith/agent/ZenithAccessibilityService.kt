@@ -51,7 +51,7 @@ class ZenithAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        instance = null
+        if (instance === this) instance = null
         screenshotExecutor.shutdown()
         super.onDestroy()
     }
