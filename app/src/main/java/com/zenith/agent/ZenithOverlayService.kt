@@ -70,7 +70,8 @@ class ZenithOverlayService : Service() {
 
         /** Cancel any in-flight phone task when its live control session ends. */
         fun endLiveSession() {
-            active?.engine?.endLiveSession()
+            val service = active ?: return
+            service.mainHandler.post { service.engine?.endLiveSession() }
         }
 
         fun highlightBounds(rect: Rect) {

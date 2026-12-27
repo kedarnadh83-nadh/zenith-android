@@ -70,6 +70,7 @@ class ZenithRealtimePeer(
     private val context: Context,
     private val projectionPermission: Intent,
     private val onStatus: (String) -> Unit,
+    private val onStopping: () -> Unit,
     private val onEnded: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -329,6 +330,7 @@ class ZenithRealtimePeer(
 
     fun stop() {
         if (!closing.compareAndSet(false, true)) return
+        runCatching { onStopping() }
         scope.cancel()
         cleanupScope.launch {
             val finalized = closeRemoteSession()
@@ -360,6 +362,7 @@ class ZenithRealtimePeer(
 
     private fun endFromRemote() {
         if (!closing.compareAndSet(false, true)) return
+        runCatching { onStopping() }
         scope.cancel()
         cleanupScope.launch {
             cleanup()
@@ -374,6 +377,7 @@ class ZenithRealtimePeer(
 
     private fun fail(message: String) {
         if (!closing.compareAndSet(false, true)) return
+        runCatching { onStopping() }
         scope.cancel()
         cleanupScope.launch {
             closeRemoteSession()

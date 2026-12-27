@@ -52,6 +52,7 @@ class ZenithRealtimeService : Service() {
                     this,
                     permissionData,
                     { status -> updateStatus(status) },
+                    { ZenithOverlayService.endLiveSession() },
                     {
                         peer = null
                         ZenithOverlayService.endLiveSession()
