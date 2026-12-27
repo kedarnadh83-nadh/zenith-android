@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.webrtc.DataChannel
@@ -131,6 +132,10 @@ class ZenithRealtimePeer(
     }
 
     fun start() {
+        scope.launch {
+            delay(MAX_SESSION_DURATION_MS)
+            fail("Live session time limit reached")
+        }
         scope.launch {
             try {
                 status("Preparing live AI")
@@ -285,6 +290,7 @@ class ZenithRealtimePeer(
     }
 
     private companion object {
+        const val MAX_SESSION_DURATION_MS = 10 * 60 * 1000L
         @Volatile private var initialized = false
         @Synchronized fun companionInitialize(context: Context) {
             if (initialized) return

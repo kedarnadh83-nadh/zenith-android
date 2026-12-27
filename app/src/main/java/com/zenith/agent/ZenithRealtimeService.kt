@@ -50,7 +50,7 @@ class ZenithRealtimeService : Service() {
                 peer = ZenithRealtimePeer(
                     this,
                     permissionData,
-                    { status -> ZenithOverlayService.updateStatus(status) },
+                    { status -> updateStatus(status) },
                     { stopSelf() }
                 ).also { it.start() }
                 return START_NOT_STICKY
@@ -72,6 +72,10 @@ class ZenithRealtimeService : Service() {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(channel)
         }
+        startForeground(NOTIFICATION_ID, buildNotification("Live session is connecting"))
+    }
+
+    private fun buildNotification(status: String): Notification {
         val stopIntent = Intent(this, ZenithRealtimeService::class.java).apply { action = ACTION_STOP }
         val stopPendingIntent = PendingIntent.getService(
             this,
@@ -80,30 +84,20 @@ class ZenithRealtimeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         )
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("ZENITH live AI session")
-            .setContentText("Live session is connecting. Tap Stop to end.")
+            .setContentText(status)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
             .build()
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+    private fun updateStatus(status: String) {
+        if (stopping.get()) return
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(NOTIFICATION_ID, buildNotification(status))
+        ZenithOverlayService.updateStatus(status)
     }
 
     private fun stopSession() {
