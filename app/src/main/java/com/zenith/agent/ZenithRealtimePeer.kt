@@ -3,6 +3,9 @@ package com.zenith.agent
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjection
+import android.hardware.display.DisplayManager
+import android.view.Display
+import android.util.DisplayMetrics
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
@@ -76,6 +79,18 @@ class ZenithRealtimePeer(
     private val onEnded: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var displayManager: DisplayManager? = null
+    private var captureGeometry: ZenithCaptureGeometry? = null
+    private val rotationRunnable = Runnable { refreshCaptureGeometry() }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY || closing.get()) return
+            mainHandler.removeCallbacks(rotationRunnable)
+            mainHandler.postDelayed(rotationRunnable, 300L)
+        }
+    }
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Zenith-GPT-Live") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -283,9 +298,13 @@ class ZenithRealtimePeer(
             try {
                 status("Preparing live AI")
                 initializeFactory()
-                val display = context.resources.displayMetrics
-                val width = display.widthPixels.coerceAtLeast(2).let { if (it % 2 == 0) it else it - 1 }
-                val height = display.heightPixels.coerceAtLeast(2).let { if (it % 2 == 0) it else it - 1 }
+                val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+                this.displayManager = displayManager
+                val initialGeometry = currentCaptureGeometry(displayManager)
+                    ?: error("Could not read current display geometry")
+                captureGeometry = initialGeometry
+                val width = initialGeometry.width
+                val height = initialGeometry.height
 
                 val rtc = checkNotNull(factory)
                 val configuration = PeerConnection.RTCConfiguration(
@@ -355,11 +374,38 @@ class ZenithRealtimePeer(
                 check(!closing.get()) { "Live session was stopped" }
                 checkNotNull(audioTrack).setEnabled(true)
                 checkNotNull(screenCapturer).startCapture(width, height, 10)
+                displayManager.registerDisplayListener(displayListener, mainHandler)
                 status("Live AI connected")
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 fail("Could not connect live AI")
+            }
+        }
+    }
+
+    private fun currentCaptureGeometry(manager: DisplayManager): ZenithCaptureGeometry? {
+        val display = manager.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+        return ZenithCaptureGeometry.create(metrics.widthPixels, metrics.heightPixels, display.rotation)
+    }
+
+    private fun refreshCaptureGeometry() {
+        if (closing.get()) return
+        val manager = displayManager ?: return
+        val updated = currentCaptureGeometry(manager) ?: return
+        if (updated == captureGeometry) return
+        scope.launch {
+            if (closing.get()) return@launch
+            try {
+                videoSource?.adaptOutputFormat(updated.width, updated.height, 10)
+                screenCapturer?.changeCaptureFormat(updated.width, updated.height, 10)
+                captureGeometry = updated
+                status("Live AI screen orientation updated")
+            } catch (_: Exception) {
+                fail("Live screen could not adapt to display rotation")
             }
         }
     }
@@ -445,6 +491,10 @@ class ZenithRealtimePeer(
     }
 
     private fun cleanup() {
+        mainHandler.removeCallbacks(rotationRunnable)
+        displayManager?.unregisterDisplayListener(displayListener)
+        displayManager = null
+        captureGeometry = null
         transcriptBuffer.clear()
         outputTranscriptBuffer.clear()
         runCatching { screenCapturer?.stopCapture() }
