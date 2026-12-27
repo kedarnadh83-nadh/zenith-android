@@ -33,6 +33,7 @@ class LiveTranscriptBufferTest {
         assertFalse(buffer.append("bad", "time", 200, 100))
         assertFalse(buffer.append("", "missing id", 0, 1))
         assertEquals("Hello", buffer.takeThrough(100))
+        assertFalse(buffer.append("same", "replayed", 101, 200))
     }
 
     @Test

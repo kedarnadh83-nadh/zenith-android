@@ -145,7 +145,11 @@ class ZenithRealtimePeer(
                     val delegationId = delegation?.optString("id").orEmpty()
                     val offsetMs = event.optLong("offset_ms", -1L)
                     if (delegation?.optString("target") == "client" && delegationId.isNotBlank() && offsetMs >= 0L) {
-                        handleClientDelegation(delegationId, offsetMs)
+                        // Transcript deltas can be delivered just after the delegation marker.
+                        scope.launch {
+                            delay(350L)
+                            handleClientDelegation(delegationId, offsetMs)
+                        }
                     }
                 }
                 "session.usage.updated" -> {
@@ -372,6 +376,7 @@ class ZenithRealtimePeer(
     }
 
     private fun cleanup() {
+        transcriptBuffer.clear()
         runCatching { screenCapturer?.stopCapture() }
         screenCapturer?.dispose()
         screenCapturer = null

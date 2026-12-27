@@ -32,7 +32,10 @@ class LiveTranscriptBuffer(
         while (fragments.size > maxFragments || charCount > maxChars) {
             val removed = fragments.removeAt(0)
             charCount -= removed.delta.length
-            seenIds.remove(removed.eventId)
+        }
+        while (seenIds.size > maxFragments * 4) {
+            val oldestId = seenIds.firstOrNull() ?: break
+            seenIds.remove(oldestId)
         }
         return true
     }
@@ -53,7 +56,6 @@ class LiveTranscriptBuffer(
         fragments.clear()
         fragments.addAll(remaining)
         charCount = fragments.sumOf { it.delta.length }
-        selectedIds.forEach(seenIds::remove)
         return result
     }
 

@@ -250,7 +250,7 @@ class ZenithAgentEngine(private val context: Context) {
             pauseListeningForExternalActivity("Choose contact")
             taskJob?.cancel()
             taskJob = scope.launch {
-                var resultStatus = "Retry"
+                var resultStatus = "Paused · contact picker opened; choose a contact and review before continuing"
                 try {
                     val picker = Intent(context, ZenithContactPickerActivity::class.java).apply {
                         putExtra(ZenithContactPickerActivity.EXTRA_MESSAGE, action.message)
@@ -261,7 +261,7 @@ class ZenithAgentEngine(private val context: Context) {
                     conversationMemory.addAssistantResult(
                         "Opened contact picker to choose " + action.contactName
                     )
-                    resultStatus = "Done"
+                    resultStatus = "Paused · contact picker opened; choose a contact and review before continuing"
                 } catch (_: Exception) {
                     withContext(Dispatchers.Main) {
                         ZenithOverlayService.updateStatus("Retry")
@@ -293,7 +293,7 @@ class ZenithAgentEngine(private val context: Context) {
                         } ?: false
                     }
                     if (opened) {
-                        resultStatus = "Done"
+                        resultStatus = "Paused · SMS draft opened; review it and send manually if you choose"
                         conversationMemory.addAssistantResult("SMS draft opened for review")
                     } else {
                         withContext(Dispatchers.Main) {
@@ -1294,6 +1294,7 @@ class ZenithAgentEngine(private val context: Context) {
     }
 
     fun stop() {
+        completeLiveTask("Paused · task interrupted")
         sessionActive = false
         pausedForLiveSession = false
         resumeListeningAfterLive = false
