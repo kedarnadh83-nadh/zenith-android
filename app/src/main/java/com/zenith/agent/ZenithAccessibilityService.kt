@@ -251,7 +251,7 @@ class ZenithAccessibilityService : AccessibilityService() {
             return true
         }
 
-        val submit = findSearchSubmitControl(rootInActiveWindow ?: return true) ?: return true
+        val submit = findSearchSubmitControl(rootInActiveWindow ?: return false) ?: return false
         return submit.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
