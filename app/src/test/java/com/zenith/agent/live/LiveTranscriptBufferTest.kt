@@ -55,4 +55,29 @@ class LiveTranscriptBufferTest {
         assertTrue(buffer.append("a", "Second", 2, 3))
         assertEquals("Second", buffer.takeThrough(3))
     }
+    @Test
+    fun onlyLatestUtteranceIsUsedAfterAConversationPause() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("old-1", "What is ", 100, 300)
+        buffer.append("old-2", "on this screen?", 300, 900)
+        buffer.append("new-1", "Open ", 5_000, 5_200)
+        buffer.append("new-2", "YouTube", 5_200, 5_800)
+        assertEquals("Open YouTube", buffer.takeLatestUtteranceThrough(6_000))
+    }
+
+    @Test
+    fun staleTranscriptCannotTriggerANewDelegation() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("old", "Open Settings", 100, 900)
+        assertEquals("", buffer.takeLatestUtteranceThrough(12_000))
+    }
+
+    @Test
+    fun longPauseSplitsUtterancesInsteadOfCombiningCommands() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("first", "Open ", 100, 300)
+        buffer.append("second", "YouTube", 4_000, 4_500)
+        assertEquals("YouTube", buffer.takeLatestUtteranceThrough(4_600))
+    }
+
 }

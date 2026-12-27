@@ -41,22 +41,40 @@ class LiveTranscriptBuffer(
     }
 
     /**
-     * Returns and removes fragments that began at or before the delegation
-     * offset. A fragment overlapping the offset is retained whole because
-     * provider fragments are the smallest transcript unit exposed by GPT-Live.
+     * Returns the latest contiguous user utterance ending near the delegation
+     * offset. Earlier non-delegated questions are discarded, so they cannot
+     * accidentally be concatenated into a later phone command.
      */
     @Synchronized
-    fun takeThrough(offsetMs: Long): String {
-        if (offsetMs < 0L) return ""
-        val selected = fragments.filter { it.startMs <= offsetMs }
-        if (selected.isEmpty()) return ""
-        val selectedIds = selected.mapTo(HashSet()) { it.eventId }
-        val result = selected.joinToString(separator = "") { it.delta }.trim()
-        val remaining = fragments.filterNot { it.eventId in selectedIds }
+    fun takeLatestUtteranceThrough(
+        offsetMs: Long,
+        maxGapMs: Long = 2_500L,
+        maxAgeMs: Long = 8_000L
+    ): String {
+        if (offsetMs < 0L || maxGapMs < 0L || maxAgeMs < 0L) return ""
+        val eligible = fragments.filter { it.startMs <= offsetMs }
+        if (eligible.isEmpty()) return ""
+        val latest = eligible.last()
+        val selected = ArrayList<Fragment>()
+        selected.add(latest)
+        for (index in eligible.size - 2 downTo 0) {
+            val candidate = eligible[index]
+            val next = selected.first()
+            val gap = (next.startMs - candidate.endMs).coerceAtLeast(0L)
+            if (gap > maxGapMs) break
+            selected.add(0, candidate)
+        }
+
+        // Consume all eligible fragments, not just the selected group, so
+        // stale earlier turns cannot leak into a future delegation.
+        val eligibleIds = eligible.mapTo(HashSet()) { it.eventId }
+        val remaining = fragments.filterNot { it.eventId in eligibleIds }
         fragments.clear()
         fragments.addAll(remaining)
         charCount = fragments.sumOf { it.delta.length }
-        return result
+
+        if (offsetMs - latest.endMs > maxAgeMs) return ""
+        return selected.joinToString(separator = "") { it.delta }.trim()
     }
 
     @Synchronized

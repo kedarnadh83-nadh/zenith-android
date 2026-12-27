@@ -177,7 +177,7 @@ class ZenithRealtimePeer(
             sendDelegationResult(delegationId, "ZENITH is already processing another instruction. Please wait and repeat your request.")
             return
         }
-        val instruction = transcriptBuffer.takeThrough(offsetMs)
+        val instruction = transcriptBuffer.takeLatestUtteranceThrough(offsetMs)
         if (instruction.isBlank()) {
             delegatedCommandInProgress.set(false)
             sendDelegationResult(delegationId, "I could not reliably capture your spoken instruction. Please repeat it.")
