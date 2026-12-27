@@ -2,7 +2,7 @@ name: Build Zenith APK
 
 on:
   push:
-    branches: [ "main", "zenith-phase1-foundation" ]
+    branches: [ "main", "zenith-phase1-foundation", "zenith-skydive-android11" ]
   workflow_dispatch:
 
 jobs:
