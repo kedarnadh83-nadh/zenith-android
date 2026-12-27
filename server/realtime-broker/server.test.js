@@ -144,7 +144,7 @@ test("Live session request explicitly enables client delegation and truthful act
   const request = buildLiveSessionRequest(OFFER);
   assert.deepEqual(request.transport, { type: "webrtc", sdp: OFFER });
   assert.equal(request.session.model, "gpt-live-1.2");
-  assert.deepEqual(request.session.delegation, { type: "client" });
+  assert.deepEqual(request.session.delegation, { type: "client", acknowledgement_delay_ms: 800 });
   assert.match(request.session.instructions, /delegate to the client/i);
   assert.match(request.session.instructions, /Do not invent tool results/i);
 });

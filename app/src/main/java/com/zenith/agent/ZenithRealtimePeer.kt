@@ -145,6 +145,7 @@ class ZenithRealtimePeer(
                     val delegationId = delegation?.optString("id").orEmpty()
                     val offsetMs = event.optLong("offset_ms", -1L)
                     if (delegation?.optString("target") == "client" && delegationId.isNotBlank() && offsetMs >= 0L) {
+                        suppressAutomaticDelegationAcknowledgement(delegationId)
                         // Transcript deltas can be delivered just after the delegation marker.
                         scope.launch {
                             delay(350L)
@@ -163,6 +164,21 @@ class ZenithRealtimePeer(
                 "error" -> fail("Live AI reported an error")
             }
         }
+    }
+
+    /** Cancel GPT-Live's automatic spoken acknowledgement while ZENITH executes the task. */
+    private fun suppressAutomaticDelegationAcknowledgement(delegationId: String) {
+        val channel = eventChannel ?: return
+        if (channel.state() != DataChannel.State.OPEN || closing.get()) return
+        val message = JSONObject().apply {
+            put("type", "session.thinking.append")
+            put("event_id", UUID.randomUUID().toString())
+            put("delegation_id", delegationId)
+            put("content", "")
+        }
+        runCatching {
+            channel.send(DataChannel.Buffer(ByteBuffer.wrap(message.toString().toByteArray(Charsets.UTF_8)), false))
+        }.onFailure { status("Live AI acknowledgement could not be paused") }
     }
 
     private fun handleClientDelegation(delegationId: String, offsetMs: Long) {

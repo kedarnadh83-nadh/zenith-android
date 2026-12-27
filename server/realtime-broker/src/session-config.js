@@ -15,7 +15,7 @@ export function buildLiveSessionRequest(sdp) {
   return {
     session: {
       model: "gpt-live-1.2",
-      delegation: { type: "client" },
+      delegation: { type: "client", acknowledgement_delay_ms: 800 },
       instructions: INSTRUCTIONS
     },
     transport: { type: "webrtc", sdp }
