@@ -74,6 +74,18 @@ class ZenithOverlayService : Service() {
             service.mainHandler.post { service.engine?.endLiveSession() }
         }
 
+        /** Route an explicit spoken interruption to the active delegated task. */
+        fun cancelLiveDelegatedTask(onComplete: (Boolean) -> Unit) {
+            val service = active
+            if (service == null) {
+                onComplete(false)
+                return
+            }
+            service.mainHandler.post {
+                onComplete(service.engine?.cancelLiveDelegatedTask() == true)
+            }
+        }
+
         fun highlightBounds(rect: Rect) {
             active?.mainHandler?.post { active?.highlightView?.showRect(rect) }
         }

@@ -34,6 +34,7 @@ import com.zenith.agent.safety.ZenithSafetyController
 import com.zenith.agent.safety.ZenithRecoveryManager
 import com.zenith.agent.live.LiveElementTarget
 import com.zenith.agent.live.LiveTaskTokenGate
+import com.zenith.agent.live.LiveInterruptionCommand
 import com.zenith.agent.live.ZenithLiveCommandMapper
 
 class ZenithAgentEngine(private val context: Context) {
@@ -1262,16 +1263,20 @@ class ZenithAgentEngine(private val context: Context) {
     ): Boolean {
         if (!pausedForLiveSession || spoken.isBlank() || spoken.length > 1200) return false
         mainHandler.post {
-            if (!pausedForLiveSession || taskJob?.isCompleted == false) {
-                onComplete("ZENITH is busy or no longer in live mode. No action was started.")
+            if (!pausedForLiveSession) {
+                onComplete("ZENITH is no longer in live mode. No action was started.")
                 return@post
             }
-            val normalized = spoken.lowercase(Locale.ROOT)
-                .replace(Regex("[^a-z0-9 ]"), " ")
-                .trim()
-                .replace(Regex("\\s+"), " ")
-            if (normalized in setOf("stop", "stop listening", "stop zenith", "zenith stop", "quit zenith", "pause listening", "pause zenith", "cancel", "cancel task")) {
-                onComplete("Use the ZENITH Stop control to end or cancel the live session. No phone action was started.")
+            if (LiveInterruptionCommand.isCancelInstruction(spoken)) {
+                val cancelled = cancelLiveDelegatedTask()
+                onComplete(
+                    if (cancelled) "Your voice command cancelled the active phone task. No further steps will run."
+                    else "There was no active phone task to cancel. Use the ZENITH Stop control to end the live session."
+                )
+                return@post
+            }
+            if (taskJob?.isCompleted == false) {
+                onComplete("ZENITH is busy with another instruction. No action was started.")
                 return@post
             }
             if (recentAssistantContext.isNotBlank()) {
@@ -1295,6 +1300,28 @@ class ZenithAgentEngine(private val context: Context) {
         liveTaskCallback = null
         liveTaskTokenGate.invalidate()
         callback("ZENITH task status: $status. Only this verified status may be reported as completed.")
+    }
+
+    /**
+     * Cancels only the active delegated phone task. The live voice session stays
+     * connected so the user can issue another instruction after cancellation
+     * has fully unwound.
+     */
+    fun cancelLiveDelegatedTask(): Boolean {
+        if (!pausedForLiveSession) return false
+        val token = activeLiveTaskToken ?: return false
+        if (!liveTaskTokenGate.isCurrent(token)) return false
+
+        val callback = liveTaskCallback
+        liveTaskTokenGate.invalidate()
+        activeLiveTaskToken = null
+        liveTaskCallback = null
+        taskJob?.cancel()
+        ZenithOverlayService.updateStatus("Paused · task cancelled")
+        callback?.invoke(
+            "ZENITH task status: Cancelled by your voice command. No further steps will be executed."
+        )
+        return true
     }
 
     /**

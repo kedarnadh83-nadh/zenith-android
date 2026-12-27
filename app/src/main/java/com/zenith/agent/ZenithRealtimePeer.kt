@@ -38,6 +38,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 import com.zenith.agent.live.LiveTranscriptBuffer
+import com.zenith.agent.live.LiveInterruptionCommand
 
 private class ZenithSdpOperation : SdpObserver {
     private val result = CompletableDeferred<SessionDescription?>()
@@ -199,14 +200,25 @@ class ZenithRealtimePeer(
                 handledDelegationIds.remove(oldest)
             }
         }
-        if (!delegatedCommandInProgress.compareAndSet(false, true)) {
-            sendDelegationResult(delegationId, "ZENITH is already processing another instruction. Please wait and repeat your request.")
-            return
-        }
         val instruction = transcriptBuffer.takeLatestUtteranceThrough(offsetMs)
         if (instruction.isBlank()) {
-            delegatedCommandInProgress.set(false)
             sendDelegationResult(delegationId, "I could not reliably capture your spoken instruction. Please repeat it.")
+            return
+        }
+        // Safety interruption commands bypass the ordinary busy gate so the
+        // user can cancel an in-flight task without admitting another action.
+        if (LiveInterruptionCommand.isCancelInstruction(instruction)) {
+            ZenithOverlayService.cancelLiveDelegatedTask { cancelled ->
+                sendDelegationResult(
+                    delegationId,
+                    if (cancelled) "The active phone task has been cancelled. The live session remains available."
+                    else "No active phone task was running. Use Stop to end the live session."
+                )
+            }
+            return
+        }
+        if (!delegatedCommandInProgress.compareAndSet(false, true)) {
+            sendDelegationResult(delegationId, "ZENITH is already processing another instruction. Please wait and repeat your request.")
             return
         }
         val recentAssistantContext = outputTranscriptBuffer.snapshotThrough(offsetMs)
