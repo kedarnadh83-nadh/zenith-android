@@ -51,7 +51,7 @@ class MainActivity : AppCompatActivity() {
                 // Keep the existing command engine alive, but release its local
                 // SpeechRecognizer so GPT-Live is the only microphone consumer.
                 if (!ZenithOverlayService.pauseVoiceForLiveSession()) {
-                    Toast.makeText(this, "Finish the current ZENITH task before starting live mode", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Start ZENITH first and finish any active task before starting live mode", Toast.LENGTH_LONG).show()
                     return@registerForActivityResult
                 }
                 val liveIntent = Intent(this, ZenithRealtimeService::class.java).apply {

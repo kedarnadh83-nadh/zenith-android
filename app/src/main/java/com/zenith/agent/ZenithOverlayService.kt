@@ -52,7 +52,7 @@ class ZenithOverlayService : Service() {
 
         /** Pause local speech capture while keeping the command engine alive. */
         fun pauseVoiceForLiveSession(): Boolean =
-            active?.engine?.pauseForLiveSession() ?: true
+            active?.engine?.pauseForLiveSession() ?: false
 
         /** Resume local listening only if it was active before GPT-Live started. */
         fun resumeVoiceAfterLiveSession() {
