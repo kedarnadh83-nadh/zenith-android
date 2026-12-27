@@ -8,7 +8,7 @@ class ZenithCaptureGeometryTest {
     @Test
     fun normalizesOddDimensionsToEvenPixels() {
         assertEquals(
-            ZenithCaptureGeometry(1079, 2339, 0),
+            ZenithCaptureGeometry(1078, 2338, 0),
             ZenithCaptureGeometry.create(1079, 2339, 0)
         )
     }
