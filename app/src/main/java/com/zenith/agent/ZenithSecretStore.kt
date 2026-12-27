@@ -102,7 +102,7 @@ class ZenithSecretStore(context: Context) {
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "zenith.provider.secrets.v1"
+        const val KEY_ALIAS = "zenith.provider.api-key.v1"
         const val API_KEY_CIPHERTEXT = "api_key_gcm_v1"
         const val BROKER_TOKEN_CIPHERTEXT = "live_broker_token_gcm_v1"
         const val LEGACY_API_KEY = "api_key"
