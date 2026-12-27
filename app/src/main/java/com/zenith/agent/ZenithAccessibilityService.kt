@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.annotation.RequiresApi
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
@@ -259,6 +260,7 @@ class ZenithAccessibilityService : AccessibilityService() {
      * to an explicitly labelled Search/Go/Enter control instead of invoking
      * a newer platform API or claiming that a search was submitted.
      */
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun performImeEnterIfSupported(node: AccessibilityNodeInfo): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
