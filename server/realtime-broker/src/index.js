@@ -1,4 +1,5 @@
 import { createBrokerServer } from "./server.js";
+import { buildLiveSessionRequest } from "./session-config.js";
 
 const apiKey = process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim();
 const brokerToken = process.env.ZENITH_BROKER_TOKEN && process.env.ZENITH_BROKER_TOKEN.trim();
@@ -21,14 +22,7 @@ const server = createBrokerServer({
         authorization: "Bearer " + apiKey,
         "content-type": "application/json"
       },
-      body: JSON.stringify({
-        session: {
-          model: "gpt-live-1.2",
-          delegation: { type: "client" },
-          instructions: "You are ZENITH's live voice and screen assistant. Be concise and use the shared screen only as context. When the user asks you to perform any action on the Android phone, immediately delegate to the client so ZENITH can attempt it through its local command engine. Do not invent tool results or claim an action was completed. Wait for the client's result and report only the status it returns. If the user is only asking a question about the screen, answer conversationally without delegation. If the spoken instruction is unclear, ask the user to repeat it."
-        },
-        transport: { type: "webrtc", sdp }
-      }),
+      body: JSON.stringify(buildLiveSessionRequest(sdp)),
       signal: AbortSignal.timeout(20000)
     });
     if (!response.ok) {
