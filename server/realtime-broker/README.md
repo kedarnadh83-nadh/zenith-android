@@ -9,22 +9,46 @@ This optional server is the trusted signaling boundary for the public GPT-Live W
 - A deployed HTTPS origin reachable by the Android phone
 - A random broker token of at least 32 characters
 
-**Cost and account note:** GPT-Live API use is billed separately from a ChatGPT subscription. Do not enable a paid live session unless the adult account owner has reviewed access, billing, and usage limits. The app does not start this service automatically.
+**Cost and account note:** GPT-Live API use is billed separately from a ChatGPT subscription. An adult account owner must review API access, billing, and usage limits before any paid live session is enabled. Do not put API keys or broker tokens in Git, screenshots, or chat messages.
 
 ## Run
 
 Set these environment variables on a trusted server:
 
-- OPENAI_API_KEY: server-side project API key
-- ZENITH_BROKER_TOKEN: a separate random bearer token shared with the app through its secure settings
-- PORT: optional; defaults to 8787
+- `OPENAI_API_KEY`: server-side project API key
+- `ZENITH_BROKER_TOKEN`: a separate random bearer token shared with the app through its secure settings
+- `PORT`: optional; defaults to 8787
 
-Then run npm test and npm start from this directory.
+Then run:
 
-The service exposes GET /health and authenticated POST /api/session. The session route requires an Authorization Bearer token and a JSON SDP offer. It limits request bodies, validates the provider answer, and returns only the session ID and WebRTC SDP answer.
+```sh
+npm test
+npm start
+```
 
-Do not expose this service without HTTPS, access controls, monitoring, and usage limits. The bearer token is a personal-device gate, not a full multi-user identity system.
+The service exposes:
 
-## Android integration status
+- `GET /health` for a basic health check
+- Authenticated `POST /api/session` for a JSON WebRTC SDP offer
 
-The Android app currently has user-consented screen capture and frame-processing foundations. The WebRTC peer, broker URL/token configuration, media-track bridge, and GPT-Live event handling still need to be connected and tested together. This broker alone does not make the in-app live session operational.
+The session route checks the bearer token and content type, limits request bodies, validates the SDP offer and provider answer, rate-limits session creation per process, and returns only the session ID and WebRTC SDP answer. Provider errors and response bodies are not echoed to the client.
+
+## Android setup
+
+1. Deploy this broker behind HTTPS. Do not expose the Node process directly to the public internet without a TLS reverse proxy or equivalent HTTPS hosting.
+2. Set the server environment variables above. Keep the OpenAI project key only on the server.
+3. In ZENITH, open settings with a long press on the central activation control.
+4. Enter the exact HTTPS endpoint ending in `/api/session` and the matching broker token, then save.
+5. Start **Start live AI session** and approve Android's screen-sharing and microphone prompts.
+
+The Android app stores its broker token with Android Keystore-backed encryption. The live peer negotiates audio, an optional screen-video track, and the `oai-events` data channel. It waits for `session.started` before enabling microphone and screen media, and requests `session.close` on a normal stop when the data channel is still available.
+
+## Current capability boundary
+
+The live mode can hold a spoken GPT-Live conversation about the shared screen. It currently does **not** convert that conversation into commands for ZENITH's phone-control engine. The separate local ZENITH voice-command mode continues to use its existing command interpreter and safety checks. Do not describe live conversation as autonomous phone control.
+
+The broker's in-process rate limit is not a distributed quota. For a multi-instance deployment, add shared rate limiting, per-device identity, monitoring, request-abuse controls, and provider-side usage limits. The bearer token is a personal-device gate, not a full multi-user identity system.
+
+## Validation status
+
+Repository CI runs the broker's Node tests and the Android unit-test/Debug APK build. A successful build does not replace deployment validation or a physical-device test. Verify broker TLS, API access, microphone routing, screen capture, audio playback, stop behavior, and session finalization on the target Android device before relying on live mode.
