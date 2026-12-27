@@ -71,6 +71,7 @@ class ZenithRealtimePeer(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Zenith-GPT-Live") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val closing = AtomicBoolean(false)
     private val endedNotified = AtomicBoolean(false)
 
@@ -152,7 +153,7 @@ class ZenithRealtimePeer(
 
                 val microphone = rtc.createAudioSource(MediaConstraints()).also { audioSource = it }
                 audioTrack = rtc.createAudioTrack("zenith-microphone", microphone)
-                checkNotNull(audioTrack).setEnabled(true)
+                checkNotNull(audioTrack).setEnabled(false)
                 connection.addTrack(checkNotNull(audioTrack), listOf("zenith-audio"))
 
                 val screen = rtc.createVideoSource(true).also { videoSource = it }
@@ -179,7 +180,6 @@ class ZenithRealtimePeer(
                 val helper = SurfaceTextureHelper.create("Zenith-Screen", checkNotNull(egl).eglBaseContext)
                 textureHelper = helper
                 capturer.initialize(helper, context, screen.capturerObserver)
-                capturer.startCapture(width, height, 10)
 
                 status("Negotiating live connection")
                 val offer = ZenithSdpOperation().also {
@@ -191,12 +191,16 @@ class ZenithRealtimePeer(
                 withTimeout(12_000L) { peerEvents.iceGathered.await() }
                 val localSdp = checkNotNull(connection.localDescription).description
                 val answer = ZenithRealtimeBrokerClient(context).createAnswer(localSdp)
+                check(!closing.get()) { "Live session was stopped" }
                 ZenithSdpOperation().also {
                     connection.setRemoteDescription(
                         it,
                         SessionDescription(SessionDescription.Type.ANSWER, answer.sdp)
                     )
                 }.await()
+                check(!closing.get()) { "Live session was stopped" }
+                checkNotNull(audioTrack).setEnabled(true)
+                checkNotNull(screenCapturer).startCapture(width, height, 10)
                 status("Waiting for live AI")
                 withTimeout(20_000L) { sessionStarted.await() }
                 status("Live AI connected")
@@ -210,11 +214,12 @@ class ZenithRealtimePeer(
 
     fun stop() {
         if (!closing.compareAndSet(false, true)) return
-        scope.launch {
+        scope.cancel()
+        cleanupScope.launch {
             cleanup()
             mainHandler.post { onStatus("Paused") }
-            scope.cancel()
             worker.close()
+            cleanupScope.cancel()
         }
     }
 
@@ -224,10 +229,11 @@ class ZenithRealtimePeer(
             onStatus(message)
             if (endedNotified.compareAndSet(false, true)) onEnded()
         }
-        scope.launch {
+        scope.cancel()
+        cleanupScope.launch {
             cleanup()
-            scope.cancel()
             worker.close()
+            cleanupScope.cancel()
         }
     }
 
@@ -235,7 +241,7 @@ class ZenithRealtimePeer(
         if (!closing.get()) mainHandler.post { if (!closing.get()) onStatus(message) }
     }
 
-    private suspend fun initializeFactory() {
+    private fun initializeFactory() {
         companionInitialize(context)
         val eglBase = EglBase.create()
         egl = eglBase
@@ -248,7 +254,7 @@ class ZenithRealtimePeer(
             .createPeerConnectionFactory()
     }
 
-    private suspend fun cleanup() {
+    private fun cleanup() {
         runCatching { screenCapturer?.stopCapture() }
         screenCapturer?.dispose()
         screenCapturer = null

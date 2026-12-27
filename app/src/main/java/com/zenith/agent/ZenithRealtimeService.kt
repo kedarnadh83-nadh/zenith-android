@@ -83,7 +83,7 @@ class ZenithRealtimeService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("ZENITH live AI session")
-            .setContentText("Screen and microphone are shared. Tap Stop to end.")
+            .setContentText("Live session is connecting. Tap Stop to end.")
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
             .build()
