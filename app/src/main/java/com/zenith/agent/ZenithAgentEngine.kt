@@ -954,8 +954,20 @@ class ZenithAgentEngine(private val context: Context) {
         ) return@withLock false
 
         val metrics = context.resources.displayMetrics
+        val liveTargets = before.map { item ->
+            LiveElementTarget(
+                id = item.id,
+                clickable = item.clickable,
+                enabled = item.enabled,
+                password = item.password,
+                left = item.bounds.left,
+                top = item.bounds.top,
+                right = item.bounds.right,
+                bottom = item.bounds.bottom
+            )
+        }
         val action = ZenithLiveCommandMapper.map(
-            method, params, before, metrics.widthPixels, metrics.heightPixels
+            method, params.toMap(), liveTargets, metrics.widthPixels, metrics.heightPixels
         ) ?: return@withLock false
 
         val beforeSignature = screenFingerprint(before)
