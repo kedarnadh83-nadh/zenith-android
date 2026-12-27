@@ -42,6 +42,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 import com.zenith.agent.live.LiveTranscriptBuffer
+import com.zenith.agent.live.ZenithCaptureGeometry
 import com.zenith.agent.live.LiveInterruptionCommand
 
 private class ZenithSdpOperation : SdpObserver {
@@ -299,7 +300,7 @@ class ZenithRealtimePeer(
                 status("Preparing live AI")
                 initializeFactory()
                 val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-                this.displayManager = displayManager
+                this@ZenithRealtimePeer.displayManager = displayManager
                 val initialGeometry = currentCaptureGeometry(displayManager)
                     ?: error("Could not read current display geometry")
                 captureGeometry = initialGeometry
