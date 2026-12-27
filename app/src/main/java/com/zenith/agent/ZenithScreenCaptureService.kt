@@ -103,6 +103,9 @@ class ZenithScreenCaptureService : Service() {
 
     private fun startCapture(resultCode: Int, permissionData: Intent, startId: Int) {
         try {
+            // A rapid restart can reuse this Service instance before onDestroy.
+            // Re-arm its stop guard for the new, separately consented projection.
+            stopped.set(false)
             frameThrottle.reset()
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = manager.getMediaProjection(resultCode, permissionData)
@@ -132,6 +135,9 @@ class ZenithScreenCaptureService : Service() {
 
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
+                    // Ignore a late callback from a projection that has already
+                    // been replaced by a newly consented capture session.
+                    if (projection !== mediaProjection) return
                     stopCapture(stopProjection = false)
                     stopSelf()
                 }
