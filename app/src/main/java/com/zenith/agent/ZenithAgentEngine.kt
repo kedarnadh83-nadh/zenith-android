@@ -389,10 +389,17 @@ class ZenithAgentEngine(private val context: Context) {
                 diagnosticStage = "reading AI settings"
                 val prefs = context.getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
                 val endpoint = prefs.getString("api_url", "").orEmpty().trim()
-                val apiKey = prefs.getString("api_key", "").orEmpty().trim()
+                val apiKey = ZenithSecretStore(context).getApiKey()
                 val model = prefs.getString("model", "gpt-4o-mini").orEmpty().trim()
                 if (endpoint.isEmpty() || apiKey.isEmpty()) {
                     finalStatus = "Connect AI"
+                    return@launch
+                }
+                val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull()
+                if (endpointUri?.scheme?.equals("https", ignoreCase = true) != true ||
+                    endpointUri.host.isNullOrBlank() || endpointUri.rawUserInfo != null
+                ) {
+                    finalStatus = "Check AI endpoint"
                     return@launch
                 }
 

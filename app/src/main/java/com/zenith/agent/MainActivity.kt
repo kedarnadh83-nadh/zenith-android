@@ -330,7 +330,7 @@ class MainActivity : AppCompatActivity() {
         )
         val key = field(
             "Private API key",
-            prefs.getString("api_key", "").orEmpty(),
+            ZenithSecretStore(this).getApiKey(),
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         )
         val model = field(
@@ -359,12 +359,16 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setView(panel)
             .setPositiveButton("Save") { _, _ ->
+                val keySaved = ZenithSecretStore(this).saveApiKey(key.text.toString())
+                if (!keySaved) {
+                    Toast.makeText(this, "Could not securely save the API key", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 prefs.edit()
                     .putString("api_url", url.text.toString().trim())
-                    .putString("api_key", key.text.toString().trim())
                     .putString("model", model.text.toString().trim().ifEmpty { "gpt-4o-mini" })
                     .apply()
-                Toast.makeText(this, "AI settings saved on this phone", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "AI settings saved securely on this phone", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
