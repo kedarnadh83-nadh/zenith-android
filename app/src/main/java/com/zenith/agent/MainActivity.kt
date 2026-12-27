@@ -44,6 +44,27 @@ class MainActivity : AppCompatActivity() {
 
     // Screen capture is requested only after the user explicitly taps the
     // dedicated live-session control. Android displays its own consent UI.
+    private val liveSessionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val permissionData = result.data
+            if (result.resultCode == Activity.RESULT_OK && permissionData != null) {
+                // The live peer needs exclusive microphone access.
+                stopService(Intent(this, ZenithOverlayService::class.java))
+                val liveIntent = Intent(this, ZenithRealtimeService::class.java).apply {
+                    action = ZenithRealtimeService.ACTION_START
+                    putExtra(ZenithRealtimeService.EXTRA_PERMISSION_DATA, permissionData)
+                }
+                try {
+                    ContextCompat.startForegroundService(this, liveIntent)
+                    Toast.makeText(this, "Starting user-approved live AI session", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "ZENITH could not start the live session", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(this, "Live screen sharing was not started", Toast.LENGTH_SHORT).show()
+            }
+        }
+
     private val screenCaptureLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val permissionData = result.data
@@ -192,6 +213,33 @@ class MainActivity : AppCompatActivity() {
                 bottomMargin = dp(54)
             }
         )
+
+        val liveAiButton = TextView(this).apply {
+            text = "Start live AI session"
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(13), dp(22), dp(13))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(37, 99, 235))
+                cornerRadius = dp(28).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Start a user-approved live AI session with screen and microphone sharing"
+            setOnClickListener { requestLiveAiSession() }
+        }
+        root.addView(
+            liveAiButton,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(112)
+            }
+        )
         setContentView(root)
 
         pulseAnimator = ObjectAnimator.ofPropertyValuesHolder(
@@ -234,6 +282,46 @@ class MainActivity : AppCompatActivity() {
             !micGranted -> "ZENITH needs microphone permission. Tap to set it up."
             !accessibilityEnabled -> "ZENITH needs Accessibility permission. Tap to set it up."
             else -> "Activate ZENITH voice assistant. Long press for AI settings."
+        }
+    }
+
+    private var pendingLiveAiPermission = false
+
+    private fun requestLiveAiSession() {
+        val prefs = getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
+        val brokerUrl = prefs.getString("live_broker_url", "").orEmpty()
+        val brokerToken = ZenithSecretStore(this).getBrokerToken()
+        if (ZenithRealtimeBrokerConfig.parse(brokerUrl, brokerToken) == null) {
+            Toast.makeText(this, "Configure a trusted live broker in ZENITH settings first", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingLiveAiPermission = true
+            requestMicrophonePermission()
+            return
+        }
+        launchLiveAiConsent()
+    }
+
+    private fun launchLiveAiConsent() {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        liveSessionLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MIC && pendingLiveAiPermission) {
+            pendingLiveAiPermission = false
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                launchLiveAiConsent()
+            } else {
+                Toast.makeText(this, "Microphone permission is required for live voice", Toast.LENGTH_LONG).show()
+            }
         }
     }
 

@@ -69,6 +69,11 @@
             android:foregroundServiceType="mediaProjection" />
 
         <service
+            android:name=".ZenithRealtimeService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
+        <service
             android:name=".ZenithOverlayService"
             android:exported="false"
             android:foregroundServiceType="microphone|specialUse">

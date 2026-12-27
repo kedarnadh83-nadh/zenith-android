@@ -1,0 +1,293 @@
+package com.zenith.agent
+
+import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.Looper
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import org.webrtc.DataChannel
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.EglBase
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.ScreenCapturerAndroid
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoSource
+import org.webrtc.VideoTrack
+import org.webrtc.audio.JavaAudioDeviceModule
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+private class ZenithSdpOperation : SdpObserver {
+    private val result = CompletableDeferred<SessionDescription?>()
+    override fun onCreateSuccess(value: SessionDescription) { result.complete(value) }
+    override fun onSetSuccess() { result.complete(null) }
+    override fun onCreateFailure(message: String) { result.completeExceptionally(IllegalStateException("SDP creation failed")) }
+    override fun onSetFailure(message: String) { result.completeExceptionally(IllegalStateException("SDP application failed")) }
+    suspend fun await() = withTimeout(15_000L) { result.await() }
+}
+
+private open class ZenithPeerEvents : PeerConnection.Observer {
+    val iceGathered = CompletableDeferred<Unit>()
+    override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
+    override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
+    override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
+    override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
+        if (state == PeerConnection.IceGatheringState.COMPLETE) iceGathered.complete(Unit)
+    }
+    override fun onIceCandidate(candidate: org.webrtc.IceCandidate) = Unit
+    override fun onIceCandidatesRemoved(candidates: Array<org.webrtc.IceCandidate>) = Unit
+    override fun onAddStream(stream: MediaStream) = Unit
+    override fun onRemoveStream(stream: MediaStream) = Unit
+    override fun onDataChannel(channel: DataChannel) = Unit
+    override fun onRenegotiationNeeded() = Unit
+    override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<MediaStream>) = Unit
+    override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) = Unit
+}
+
+class ZenithRealtimePeer(
+    private val context: Context,
+    private val projectionPermission: Intent,
+    private val onStatus: (String) -> Unit,
+    private val onEnded: () -> Unit
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { Thread(it, "Zenith-GPT-Live") }.asCoroutineDispatcher()
+    private val scope = CoroutineScope(worker + SupervisorJob())
+    private val closing = AtomicBoolean(false)
+    private val endedNotified = AtomicBoolean(false)
+
+    private var egl: EglBase? = null
+    private var audioDevice: JavaAudioDeviceModule? = null
+    private var factory: PeerConnectionFactory? = null
+    private var peer: PeerConnection? = null
+    private var audioSource: org.webrtc.AudioSource? = null
+    private var audioTrack: org.webrtc.AudioTrack? = null
+    private var videoSource: VideoSource? = null
+    private var videoTrack: VideoTrack? = null
+    private var textureHelper: SurfaceTextureHelper? = null
+    private var screenCapturer: ScreenCapturerAndroid? = null
+    private var eventChannel: DataChannel? = null
+    private val sessionStarted = CompletableDeferred<Unit>()
+
+    private val peerEvents = object : ZenithPeerEvents() {
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+            if (state == PeerConnection.IceConnectionState.FAILED ||
+                state == PeerConnection.IceConnectionState.CLOSED
+            ) fail("Live connection lost")
+        }
+
+        override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
+            if (newState == PeerConnection.PeerConnectionState.FAILED ||
+                newState == PeerConnection.PeerConnectionState.CLOSED
+            ) fail("Live connection lost")
+        }
+    }
+
+    private val dataObserver = object : DataChannel.Observer {
+        override fun onBufferedAmountChange(previousAmount: Long) = Unit
+        override fun onStateChange() {
+            if (eventChannel?.state() == DataChannel.State.CLOSED) fail("Live event channel closed")
+        }
+        override fun onMessage(buffer: DataChannel.Buffer) {
+            if (buffer.binary || buffer.data.remaining() > 64 * 1024) {
+                fail("Invalid live event")
+                return
+            }
+            val raw = Charsets.UTF_8.decode(buffer.data).toString()
+            val event = runCatching { JSONObject(raw) }.getOrNull() ?: run {
+                fail("Invalid live event")
+                return
+            }
+            when (event.optString("type")) {
+                "session.started" -> {
+                    if (!sessionStarted.isCompleted) sessionStarted.complete(Unit)
+                    status("Live AI connected")
+                }
+                "response.output_audio.delta" -> status("Live AI speaking")
+                "response.done" -> status("Live AI connected")
+                "error" -> fail("Live AI reported an error")
+                "session.finished", "session.closed" -> fail("Live AI session ended")
+            }
+        }
+    }
+
+    fun start() {
+        scope.launch {
+            try {
+                status("Preparing live AI")
+                initializeFactory()
+                val display = context.resources.displayMetrics
+                val width = display.widthPixels.coerceAtLeast(2).let { if (it % 2 == 0) it else it - 1 }
+                val height = display.heightPixels.coerceAtLeast(2).let { if (it % 2 == 0) it else it - 1 }
+
+                val rtc = checkNotNull(factory)
+                val configuration = PeerConnection.RTCConfiguration(
+                    listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+                ).apply {
+                    sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+                    bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+                }
+                val connection = checkNotNull(rtc.createPeerConnection(configuration, peerEvents))
+                peer = connection
+                connection.setAudioPlayout(true)
+                connection.setAudioRecording(true)
+
+                val microphone = rtc.createAudioSource(MediaConstraints()).also { audioSource = it }
+                audioTrack = rtc.createAudioTrack("zenith-microphone", microphone)
+                checkNotNull(audioTrack).setEnabled(true)
+                connection.addTrack(checkNotNull(audioTrack), listOf("zenith-audio"))
+
+                val screen = rtc.createVideoSource(true).also { videoSource = it }
+                screen.adaptOutputFormat(width, height, 10)
+                videoTrack = rtc.createVideoTrack("zenith-screen", screen)
+                connection.addTransceiver(
+                    checkNotNull(videoTrack),
+                    RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY)
+                )
+
+                eventChannel = connection.createDataChannel("oai-events", DataChannel.Init()).also {
+                    it.registerObserver(dataObserver)
+                }
+
+                val capturer = ScreenCapturerAndroid(
+                    projectionPermission,
+                    object : MediaProjection.Callback() {
+                        override fun onStop() {
+                            fail("Screen sharing permission ended")
+                        }
+                    }
+                )
+                screenCapturer = capturer
+                val helper = SurfaceTextureHelper.create("Zenith-Screen", checkNotNull(egl).eglBaseContext)
+                textureHelper = helper
+                capturer.initialize(helper, context, screen.capturerObserver)
+                capturer.startCapture(width, height, 10)
+
+                status("Negotiating live connection")
+                val offer = ZenithSdpOperation().also {
+                    connection.createOffer(it, MediaConstraints())
+                }.await() ?: error("Could not create SDP offer")
+                ZenithSdpOperation().also {
+                    connection.setLocalDescription(it, offer)
+                }.await()
+                withTimeout(12_000L) { peerEvents.iceGathered.await() }
+                val localSdp = checkNotNull(connection.localDescription).description
+                val answer = ZenithRealtimeBrokerClient(context).createAnswer(localSdp)
+                ZenithSdpOperation().also {
+                    connection.setRemoteDescription(
+                        it,
+                        SessionDescription(SessionDescription.Type.ANSWER, answer.sdp)
+                    )
+                }.await()
+                status("Waiting for live AI")
+                withTimeout(20_000L) { sessionStarted.await() }
+                status("Live AI connected")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                fail("Could not connect live AI")
+            }
+        }
+    }
+
+    fun stop() {
+        if (!closing.compareAndSet(false, true)) return
+        scope.launch {
+            cleanup()
+            mainHandler.post { onStatus("Paused") }
+            scope.cancel()
+            worker.close()
+        }
+    }
+
+    private fun fail(message: String) {
+        if (!closing.compareAndSet(false, true)) return
+        mainHandler.post {
+            onStatus(message)
+            if (endedNotified.compareAndSet(false, true)) onEnded()
+        }
+        scope.launch {
+            cleanup()
+            scope.cancel()
+            worker.close()
+        }
+    }
+
+    private fun status(message: String) {
+        if (!closing.get()) mainHandler.post { if (!closing.get()) onStatus(message) }
+    }
+
+    private suspend fun initializeFactory() {
+        companionInitialize(context)
+        val eglBase = EglBase.create()
+        egl = eglBase
+        val audio = JavaAudioDeviceModule.builder(context.applicationContext).createAudioDeviceModule()
+        audioDevice = audio
+        factory = PeerConnectionFactory.builder()
+            .setAudioDeviceModule(audio)
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
+            .createPeerConnectionFactory()
+    }
+
+    private suspend fun cleanup() {
+        runCatching { screenCapturer?.stopCapture() }
+        screenCapturer?.dispose()
+        screenCapturer = null
+        eventChannel?.unregisterObserver()
+        eventChannel?.close()
+        eventChannel?.dispose()
+        eventChannel = null
+        peer?.close()
+        peer?.dispose()
+        peer = null
+        audioTrack?.setEnabled(false)
+        audioTrack?.dispose()
+        audioTrack = null
+        audioSource?.dispose()
+        audioSource = null
+        videoTrack?.dispose()
+        videoTrack = null
+        videoSource?.dispose()
+        videoSource = null
+        textureHelper?.dispose()
+        textureHelper = null
+        factory?.dispose()
+        factory = null
+        audioDevice?.release()
+        audioDevice = null
+        egl?.release()
+        egl = null
+    }
+
+    private companion object {
+        @Volatile private var initialized = false
+        @Synchronized fun companionInitialize(context: Context) {
+            if (initialized) return
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                    .setEnableInternalTracer(false)
+                    .createInitializationOptions()
+            )
+            initialized = true
+        }
+    }
+}
