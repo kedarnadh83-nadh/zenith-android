@@ -68,6 +68,11 @@ class ZenithOverlayService : Service() {
             command, recentAssistantContext, onComplete
         ) ?: false
 
+        /** Cancel any in-flight phone task when its live control session ends. */
+        fun endLiveSession() {
+            active?.engine?.endLiveSession()
+        }
+
         fun highlightBounds(rect: Rect) {
             active?.mainHandler?.post { active?.highlightView?.showRect(rect) }
         }

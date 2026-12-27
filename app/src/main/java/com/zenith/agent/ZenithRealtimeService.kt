@@ -54,6 +54,7 @@ class ZenithRealtimeService : Service() {
                     { status -> updateStatus(status) },
                     {
                         peer = null
+                        ZenithOverlayService.endLiveSession()
                         ZenithOverlayService.resumeVoiceAfterLiveSession()
                         stopSelf()
                     }
@@ -103,6 +104,7 @@ class ZenithRealtimeService : Service() {
         if (stopping.get() && !terminal) return
         if (terminal) {
             peer = null
+            ZenithOverlayService.endLiveSession()
             ZenithOverlayService.resumeVoiceAfterLiveSession()
         }
         if (!stopping.get()) {
@@ -114,11 +116,16 @@ class ZenithRealtimeService : Service() {
 
     private fun stopSession() {
         if (!stopping.compareAndSet(false, true)) return
+        ZenithOverlayService.endLiveSession()
+        ZenithOverlayService.resumeVoiceAfterLiveSession()
         peer?.stop()
     }
 
     override fun onDestroy() {
-        if (peer == null) ZenithOverlayService.resumeVoiceAfterLiveSession()
+        if (peer == null) {
+            ZenithOverlayService.endLiveSession()
+            ZenithOverlayService.resumeVoiceAfterLiveSession()
+        }
         stopSession()
         stopForeground(true)
         super.onDestroy()

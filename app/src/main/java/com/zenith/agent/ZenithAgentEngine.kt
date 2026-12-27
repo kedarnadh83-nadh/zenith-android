@@ -50,6 +50,8 @@ class ZenithAgentEngine(private val context: Context) {
     private val installedApps = ZenithInstalledAppRegistry(context)
     private val maxSteps = 12
     private val liveCommandMutex = Mutex()
+    private val liveTaskTokenGate = LiveTaskTokenGate()
+    private var activeLiveTaskToken: Long? = null
     private var liveTaskCallback: ((String) -> Unit)? = null
 
     /**
@@ -249,6 +251,7 @@ class ZenithAgentEngine(private val context: Context) {
         if (action is AgentAction.ComposeSmsToContact) {
             pauseListeningForExternalActivity("Choose contact")
             taskJob?.cancel()
+            val liveToken = activeLiveTaskToken
             taskJob = scope.launch {
                 var resultStatus = "Retry"
                 try {
@@ -267,7 +270,7 @@ class ZenithAgentEngine(private val context: Context) {
                         ZenithOverlayService.updateStatus("Retry")
                     }
                 } finally {
-                    withContext(Dispatchers.Main) { completeLiveTask(resultStatus) }
+                    withContext(Dispatchers.Main) { completeLiveTask(resultStatus, liveToken) }
                 }
             }
             return true
@@ -278,6 +281,7 @@ class ZenithAgentEngine(private val context: Context) {
         if (action is AgentAction.ComposeSms) {
             pauseListeningForExternalActivity("Review message")
             taskJob?.cancel()
+            val liveToken = activeLiveTaskToken
             taskJob = scope.launch {
                 var resultStatus = "Retry"
                 try {
@@ -313,6 +317,7 @@ class ZenithAgentEngine(private val context: Context) {
 
         val service = ZenithAccessibilityService.instance ?: return false
         taskJob?.cancel()
+        val liveToken = activeLiveTaskToken
         taskJob = scope.launch {
             var status = "Done"
             try {
@@ -373,7 +378,7 @@ class ZenithAgentEngine(private val context: Context) {
                 status = "Retry"
             } finally {
                 mainHandler.post {
-                    completeLiveTask(status)
+                    completeLiveTask(status, liveToken)
                     if (sessionActive) {
                         conversationMemory.addAssistantResult("Task result: $status")
                         ZenithOverlayService.updateStatus(status)
@@ -388,6 +393,7 @@ class ZenithAgentEngine(private val context: Context) {
     fun runGoal(goal: String) {
         if (!sessionActive) return
         taskJob?.cancel()
+        val liveToken = activeLiveTaskToken
         taskJob = scope.launch {
             var finalStatus = "Done"
             // Keep the user-initiated session alive after each task outcome.
@@ -559,7 +565,7 @@ class ZenithAgentEngine(private val context: Context) {
                 resumeListening = true
             } finally {
                 mainHandler.post {
-                    completeLiveTask(finalStatus)
+                    completeLiveTask(finalStatus, liveToken)
                     if (sessionActive) {
                         conversationMemory.addAssistantResult("Task result: $finalStatus")
                         ZenithOverlayService.updateStatus(finalStatus)
@@ -1260,16 +1266,35 @@ class ZenithAgentEngine(private val context: Context) {
                 )
             }
             sessionActive = true
+            val token = liveTaskTokenGate.begin()
+            activeLiveTaskToken = token
             liveTaskCallback = onComplete
             handleRecognizedCommand(spoken)
         }
         return true
     }
 
-    private fun completeLiveTask(status: String) {
+    private fun completeLiveTask(status: String, token: Long?) {
+        if (token == null || token != activeLiveTaskToken || !liveTaskTokenGate.isCurrent(token)) return
         val callback = liveTaskCallback ?: return
+        activeLiveTaskToken = null
         liveTaskCallback = null
+        liveTaskTokenGate.invalidate()
         callback("ZENITH task status: $status. Only this verified status may be reported as completed.")
+    }
+
+    /**
+     * Ends the delegated task boundary when the realtime session stops or fails.
+     * Cancelling the coroutine prevents later steps; invalidating its token makes
+     * any already-posted finally callback unable to report a stale result.
+     */
+    fun endLiveSession() {
+        if (!pausedForLiveSession) return
+        liveTaskTokenGate.invalidate()
+        activeLiveTaskToken = null
+        liveTaskCallback = null
+        taskJob?.cancel()
+        taskJob = null
     }
 
     fun pauseForLiveSession(): Boolean {
@@ -1297,13 +1322,19 @@ class ZenithAgentEngine(private val context: Context) {
     fun resumeVoiceAfterLiveSession() {
         if (!pausedForLiveSession) return
         pausedForLiveSession = false
-        val shouldResume = resumeListeningAfterLive && sessionActive
+        // A delegated command temporarily activates the planner even when local
+        // listening was off. Restore the exact pre-live listening state.
+        val shouldResume = resumeListeningAfterLive
         resumeListeningAfterLive = false
+        sessionActive = shouldResume
         if (shouldResume) scheduleListen(500L)
     }
 
     fun stop() {
-        completeLiveTask("Paused · task interrupted")
+        completeLiveTask("Paused · task interrupted", activeLiveTaskToken)
+        liveTaskTokenGate.invalidate()
+        activeLiveTaskToken = null
+        liveTaskCallback = null
         sessionActive = false
         pausedForLiveSession = false
         resumeListeningAfterLive = false
