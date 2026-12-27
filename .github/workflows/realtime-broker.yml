@@ -1,0 +1,30 @@
+name: ZENITH Realtime Broker
+
+on:
+  push:
+    branches:
+      - zenith-skydive-android11
+    paths:
+      - "server/realtime-broker/**"
+      - ".github/workflows/realtime-broker.yml"
+  pull_request:
+    paths:
+      - "server/realtime-broker/**"
+      - ".github/workflows/realtime-broker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.6.0"
+      - name: Test broker
+        working-directory: server/realtime-broker
+        run: npm test
