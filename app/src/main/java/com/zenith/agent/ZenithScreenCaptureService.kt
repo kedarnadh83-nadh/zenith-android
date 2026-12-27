@@ -54,6 +54,7 @@ class ZenithScreenCaptureService : Service() {
         private const val CHANNEL_ID = "zenith_live_screen"
         private const val NOTIFICATION_ID = 202
         private const val FRAME_JPEG_QUALITY = 72
+        private const val FRAME_INTERVAL_MS = 100L // Cap capture processing at 10 FPS until transport negotiates pacing.
     }
 
     private val stopped = AtomicBoolean(false)
@@ -63,6 +64,7 @@ class ZenithScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var projectionCallback: MediaProjection.Callback? = null
+    private var lastFrameAtElapsedRealtimeMs = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -99,6 +101,7 @@ class ZenithScreenCaptureService : Service() {
 
     private fun startCapture(resultCode: Int, permissionData: Intent, startId: Int) {
         try {
+            lastFrameAtElapsedRealtimeMs = 0L
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = manager.getMediaProjection(resultCode, permissionData)
                 ?: throw IllegalStateException("Android did not provide a screen projection")
@@ -153,6 +156,12 @@ class ZenithScreenCaptureService : Service() {
 
     private fun processImage(image: Image) {
         try {
+            // Do not spend CPU and memory encoding frames when no transport is subscribed.
+            val frameListener = ZenithLiveFrameBus.listener ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFrameAtElapsedRealtimeMs < FRAME_INTERVAL_MS) return
+            lastFrameAtElapsedRealtimeMs = now
+
             val plane = image.planes.firstOrNull() ?: return
             val buffer = plane.buffer
             val pixelStride = plane.pixelStride
@@ -183,9 +192,9 @@ class ZenithScreenCaptureService : Service() {
                         jpeg = bytes.toByteArray(),
                         width = frameBitmap.width,
                         height = frameBitmap.height,
-                        capturedAtElapsedRealtimeMs = SystemClock.elapsedRealtime()
+                        capturedAtElapsedRealtimeMs = now
                     )
-                    runCatching { ZenithLiveFrameBus.listener?.invoke(frame) }
+                    runCatching { frameListener.invoke(frame) }
                 } finally {
                     if (frameBitmap !== padded) frameBitmap.recycle()
                 }
