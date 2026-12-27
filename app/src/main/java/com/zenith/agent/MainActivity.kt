@@ -371,18 +371,14 @@ class MainActivity : AppCompatActivity() {
             .setView(panel)
             .setPositiveButton("Save") { _, _ ->
                 val liveUrl = brokerUrl.text.toString().trim()
-                val liveUri = if (liveUrl.isBlank()) null else runCatching { java.net.URI(liveUrl) }.getOrNull()
-                if (liveUrl.isNotBlank() &&
-                    (liveUri?.scheme?.equals("https", ignoreCase = true) != true ||
-                        liveUri.host.isNullOrBlank() || liveUri.rawUserInfo != null ||
-                        brokerToken.text.toString().trim().length < 32)
-                ) {
-                    Toast.makeText(this, "Live broker needs an HTTPS URL and a 32+ character token", Toast.LENGTH_LONG).show()
+                val liveToken = brokerToken.text.toString().trim()
+                if (liveUrl.isNotBlank() && ZenithRealtimeBrokerConfig.parse(liveUrl, liveToken) == null) {
+                    Toast.makeText(this, "Live broker needs an HTTPS /api/session URL and a 32+ character token", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 val keySaved = secretStore.saveApiKey(key.text.toString())
                 val brokerSaved = secretStore.saveBrokerToken(
-                    if (liveUrl.isBlank()) "" else brokerToken.text.toString()
+                    if (liveUrl.isBlank()) "" else liveToken
                 )
                 if (!keySaved || !brokerSaved) {
                     Toast.makeText(this, "Could not securely save credentials", Toast.LENGTH_LONG).show()

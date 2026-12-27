@@ -4,7 +4,6 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
@@ -28,20 +27,16 @@ class ZenithRealtimeBrokerClient(context: Context) {
             val prefs = appContext.getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
             val endpoint = prefs.getString("live_broker_url", "").orEmpty().trim()
             val token = ZenithSecretStore(appContext).getBrokerToken()
-            val uri = runCatching { URI(endpoint) }.getOrNull()
-            require(uri?.scheme?.equals("https", ignoreCase = true) == true &&
-                !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
-                uri.rawQuery == null && uri.rawFragment == null
-            ) { "A valid HTTPS live broker URL is required" }
-            require(token.length >= 32) { "Live broker access token is not configured" }
+            val config = ZenithRealtimeBrokerConfig.parse(endpoint, token)
+                ?: throw IllegalStateException("Live broker HTTPS URL or access token is invalid")
 
-            val connection = URL(endpoint).openConnection() as HttpsURLConnection
+            val connection = URL(config.endpoint).openConnection() as HttpsURLConnection
             try {
                 connection.requestMethod = "POST"
                 connection.connectTimeout = 10_000
                 connection.readTimeout = 20_000
                 connection.doOutput = true
-                connection.setRequestProperty("Authorization", "Bearer " + token)
+                connection.setRequestProperty("Authorization", "Bearer " + config.token)
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Accept", "application/json")
                 val body = JSONObject().put("sdp", localSdp).toString().toByteArray(Charsets.UTF_8)
