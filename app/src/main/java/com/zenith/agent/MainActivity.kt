@@ -328,9 +328,10 @@ class MainActivity : AppCompatActivity() {
             prefs.getString("api_url", "https://openrouter.ai/api/v1/chat/completions").orEmpty(),
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         )
+        val secretStore = ZenithSecretStore(this)
         val key = field(
             "Private API key",
-            ZenithSecretStore(this).getApiKey(),
+            secretStore.getApiKey(),
             android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         )
         val model = field(
@@ -338,8 +339,18 @@ class MainActivity : AppCompatActivity() {
             prefs.getString("model", "gpt-4o-mini").orEmpty(),
             android.text.InputType.TYPE_CLASS_TEXT
         )
+        val brokerUrl = field(
+            "Live broker HTTPS URL (optional)",
+            prefs.getString("live_broker_url", "").orEmpty(),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        )
+        val brokerToken = field(
+            "Live broker access token (optional)",
+            secretStore.getBrokerToken(),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
 
-        listOf(url, key, model).forEach { edit ->
+        listOf(url, key, model, brokerUrl, brokerToken).forEach { edit ->
             edit.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -359,14 +370,28 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setView(panel)
             .setPositiveButton("Save") { _, _ ->
-                val keySaved = ZenithSecretStore(this).saveApiKey(key.text.toString())
-                if (!keySaved) {
-                    Toast.makeText(this, "Could not securely save the API key", Toast.LENGTH_LONG).show()
+                val liveUrl = brokerUrl.text.toString().trim()
+                val liveUri = if (liveUrl.isBlank()) null else runCatching { java.net.URI(liveUrl) }.getOrNull()
+                if (liveUrl.isNotBlank() &&
+                    (liveUri?.scheme?.equals("https", ignoreCase = true) != true ||
+                        liveUri.host.isNullOrBlank() || liveUri.rawUserInfo != null ||
+                        brokerToken.text.toString().trim().length < 32)
+                ) {
+                    Toast.makeText(this, "Live broker needs an HTTPS URL and a 32+ character token", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val keySaved = secretStore.saveApiKey(key.text.toString())
+                val brokerSaved = secretStore.saveBrokerToken(
+                    if (liveUrl.isBlank()) "" else brokerToken.text.toString()
+                )
+                if (!keySaved || !brokerSaved) {
+                    Toast.makeText(this, "Could not securely save credentials", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 prefs.edit()
                     .putString("api_url", url.text.toString().trim())
                     .putString("model", model.text.toString().trim().ifEmpty { "gpt-4o-mini" })
+                    .putString("live_broker_url", liveUrl)
                     .apply()
                 Toast.makeText(this, "AI settings saved securely on this phone", Toast.LENGTH_SHORT).show()
             }
