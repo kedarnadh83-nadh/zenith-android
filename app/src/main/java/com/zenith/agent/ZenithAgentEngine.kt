@@ -1224,7 +1224,7 @@ class ZenithAgentEngine(private val context: Context) {
         if (pausedForLiveSession) return true
         resumeListeningAfterLive = sessionActive
         pausedForLiveSession = true
-        mainHandler.post {
+        val pauseRecognizer = Runnable {
             pendingListen?.let(mainHandler::removeCallbacks)
             pendingListen = null
             recognitionInProgress = false
@@ -1232,6 +1232,11 @@ class ZenithAgentEngine(private val context: Context) {
             runCatching { recognizer?.destroy() }
             recognizer = null
             ZenithOverlayService.updateStatus("Live AI microphone active")
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            pauseRecognizer.run()
+        } else {
+            mainHandler.post(pauseRecognizer)
         }
         return true
     }
