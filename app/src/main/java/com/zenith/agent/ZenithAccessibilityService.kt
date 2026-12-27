@@ -198,7 +198,8 @@ class ZenithAccessibilityService : AccessibilityService() {
         // search/query fields; other fields require a deliberate user action.
         if (ZenithSearchMatcher.score(searchMetadata(target)) == 0) return false
 
-        return target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        return performImeEnterIfSupported(target) ||
+            findSearchSubmitControl(root)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     private fun findFocusedEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -239,13 +240,22 @@ class ZenithAccessibilityService : AccessibilityService() {
         }
 
         if (!setTextOnNode(field, query)) return false
-        if (field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) {
+        if (performImeEnterIfSupported(field)) {
             return true
         }
 
         val submit = findSearchSubmitControl(rootInActiveWindow ?: return true) ?: return true
         return submit.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
+
+    /**
+     * ACTION_IME_ENTER was added in API 30. Older Android versions fall back
+     * to an explicitly labelled Search/Go/Enter control instead of invoking
+     * a newer platform API or claiming that a search was submitted.
+     */
+    private fun performImeEnterIfSupported(node: AccessibilityNodeInfo): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
 
     private fun setTextOnNode(node: AccessibilityNodeInfo, value: String): Boolean {
         if (!node.isEnabled || node.isPassword || !node.isEditable) return false
