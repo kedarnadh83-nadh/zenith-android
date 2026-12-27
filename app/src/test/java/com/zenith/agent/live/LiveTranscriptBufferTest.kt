@@ -11,7 +11,7 @@ class LiveTranscriptBufferTest {
         val buffer = LiveTranscriptBuffer()
         assertTrue(buffer.append("a", "Open ", 100, 200))
         assertTrue(buffer.append("b", "YouTube", 200, 500))
-        assertEquals("Open YouTube", buffer.takeThrough(500))
+        assertEquals("Open YouTube", buffer.takeLatestUtteranceThrough(500))
         assertEquals(0, buffer.fragmentCount())
     }
 
@@ -21,8 +21,8 @@ class LiveTranscriptBufferTest {
         buffer.append("a", "Open ", 100, 200)
         buffer.append("b", "Settings", 200, 400)
         buffer.append("c", "then Wi-Fi", 900, 1200)
-        assertEquals("Open Settings", buffer.takeThrough(500))
-        assertEquals("then Wi-Fi", buffer.takeThrough(1200))
+        assertEquals("Open Settings", buffer.takeLatestUtteranceThrough(500))
+        assertEquals("then Wi-Fi", buffer.takeLatestUtteranceThrough(1200))
     }
 
     @Test
@@ -32,7 +32,7 @@ class LiveTranscriptBufferTest {
         assertFalse(buffer.append("same", "Hello again", 100, 200))
         assertFalse(buffer.append("bad", "time", 200, 100))
         assertFalse(buffer.append("", "missing id", 0, 1))
-        assertEquals("Hello", buffer.takeThrough(100))
+        assertEquals("Hello", buffer.takeLatestUtteranceThrough(100))
         assertFalse(buffer.append("same", "replayed", 101, 200))
     }
 
@@ -43,7 +43,7 @@ class LiveTranscriptBufferTest {
         buffer.append("b", "two ", 1, 2)
         buffer.append("c", "three", 2, 3)
         assertEquals(2, buffer.fragmentCount())
-        assertEquals("two three", buffer.takeThrough(3))
+        assertEquals("two three", buffer.takeLatestUtteranceThrough(3))
     }
 
     @Test
@@ -53,7 +53,7 @@ class LiveTranscriptBufferTest {
         buffer.clear()
         assertEquals(0, buffer.fragmentCount())
         assertTrue(buffer.append("a", "Second", 2, 3))
-        assertEquals("Second", buffer.takeThrough(3))
+        assertEquals("Second", buffer.takeLatestUtteranceThrough(3))
     }
     @Test
     fun onlyLatestUtteranceIsUsedAfterAConversationPause() {
