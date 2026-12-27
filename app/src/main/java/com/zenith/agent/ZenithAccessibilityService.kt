@@ -205,7 +205,7 @@ class ZenithAccessibilityService : AccessibilityService() {
         // search/query fields; other fields require a deliberate user action.
         if (ZenithSearchMatcher.score(searchMetadata(target)) == 0) return false
 
-        return performImeEnterIfSupported(target) ||
+        return (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && performImeEnterIfSupported(target)) ||
             findSearchSubmitControl(root)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
@@ -247,7 +247,7 @@ class ZenithAccessibilityService : AccessibilityService() {
         }
 
         if (!setTextOnNode(field, query)) return false
-        if (performImeEnterIfSupported(field)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && performImeEnterIfSupported(field)) {
             return true
         }
 
@@ -262,8 +262,7 @@ class ZenithAccessibilityService : AccessibilityService() {
      */
     @RequiresApi(Build.VERSION_CODES.R)
     private fun performImeEnterIfSupported(node: AccessibilityNodeInfo): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
 
     private fun setTextOnNode(node: AccessibilityNodeInfo, value: String): Boolean {
         if (!node.isEnabled || node.isPassword || !node.isEditable) return false
