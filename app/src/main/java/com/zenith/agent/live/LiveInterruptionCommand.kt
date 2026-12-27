@@ -10,10 +10,12 @@ object LiveInterruptionCommand {
     private val cancelPhrases = setOf(
         "stop",
         "stop task",
+        "stop this task",
         "stop it",
         "stop that",
         "cancel",
         "cancel task",
+        "cancel this task",
         "cancel it",
         "cancel that",
         "abort task",
@@ -25,6 +27,7 @@ object LiveInterruptionCommand {
     fun isCancelInstruction(spoken: String): Boolean {
         if (spoken.isBlank() || spoken.length > 1200) return false
         val normalized = spoken.lowercase(Locale.ROOT)
+            .replace("don't", "dont")
             .replace(Regex("[^a-z0-9 ]"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
