@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 try {
                     ContextCompat.startForegroundService(this, captureIntent)
-                    Toast.makeText(this, "Live screen session started", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Screen capture started. Live AI transport is not connected yet.", Toast.LENGTH_LONG).show()
                 } catch (_: Exception) {
                     Toast.makeText(this, "ZENITH could not start screen sharing", Toast.LENGTH_LONG).show()
                 }
@@ -166,7 +166,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(stage)
 
         val liveButton = TextView(this).apply {
-            text = "Start live screen session"
+            text = "Start screen capture"
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.rgb(30, 64, 110))
@@ -179,7 +179,7 @@ class MainActivity : AppCompatActivity() {
             }
             isClickable = true
             isFocusable = true
-            contentDescription = "Start a user-approved live screen sharing session"
+            contentDescription = "Start user-approved screen capture; live AI connection is not available yet"
             setOnClickListener { requestLiveScreenCapture() }
         }
         root.addView(

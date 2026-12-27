@@ -149,7 +149,7 @@ class ZenithScreenCaptureService : Service() {
                 null,
                 handler
             ) ?: throw IllegalStateException("Could not create virtual display")
-            ZenithOverlayService.updateStatus("Live screen active")
+            ZenithOverlayService.updateStatus("Screen capture active — AI transport not connected")
         } catch (_: Exception) {
             stopCapture(stopProjection = true)
             stopSelf(startId)
