@@ -48,13 +48,19 @@ async function readJson(request) {
 }
 
 /** Authenticated server-side boundary for the public GPT-Live WebRTC SDP exchange. */
-export function createBrokerServer({ brokerToken, createLiveSession }) {
+export function createBrokerServer({ brokerToken, createLiveSession, maxSessionsPerMinute = 10, now = Date.now }) {
   if (typeof brokerToken !== "string" || brokerToken.length < 32) {
     throw new Error("ZENITH_BROKER_TOKEN must contain at least 32 characters");
   }
   if (typeof createLiveSession !== "function") {
     throw new Error("createLiveSession callback is required");
   }
+
+  if (!Number.isInteger(maxSessionsPerMinute) || maxSessionsPerMinute < 1 || maxSessionsPerMinute > 120) {
+    throw new Error("maxSessionsPerMinute must be between 1 and 120");
+  }
+  let bucketStartedAt = now();
+  let sessionsInBucket = 0;
 
   return http.createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/health") {
@@ -80,6 +86,16 @@ export function createBrokerServer({ brokerToken, createLiveSession }) {
       if (typeof sdp !== "string" || !sdp.trim() || sdp.length > MAX_BODY_BYTES) {
         return sendJson(response, 400, { error: "A valid SDP offer is required" });
       }
+
+      const currentTime = now();
+      if (currentTime - bucketStartedAt >= 60_000 || currentTime < bucketStartedAt) {
+        bucketStartedAt = currentTime;
+        sessionsInBucket = 0;
+      }
+      if (sessionsInBucket >= maxSessionsPerMinute) {
+        return sendJson(response, 429, { error: "Live session rate limit reached" });
+      }
+      sessionsInBucket += 1;
 
       const result = await createLiveSession({ sdp });
       const sessionId = result && result.session && result.session.id;

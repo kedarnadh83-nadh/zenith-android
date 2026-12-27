@@ -112,3 +112,29 @@ test("broker refuses weak startup tokens", () => {
     createLiveSession: async () => ({})
   }), /at least 32 characters/);
 });
+
+test("session creation is rate limited to protect provider usage", async () => {
+  let now = 1000;
+  let calls = 0;
+  await withServer({
+    brokerToken: TOKEN,
+    maxSessionsPerMinute: 1,
+    now: () => now,
+    createLiveSession: async () => {
+      calls += 1;
+      return { session: { id: "s1" }, transport: { sdp: ANSWER } };
+    }
+  }, async (base) => {
+    const send = () => fetch(base + "/api/session", {
+      method: "POST",
+      headers: { authorization: "Bearer " + TOKEN, "content-type": "application/json" },
+      body: JSON.stringify({ sdp: OFFER })
+    });
+    assert.equal((await send()).status, 201);
+    assert.equal((await send()).status, 429);
+    assert.equal(calls, 1);
+    now += 60_000;
+    assert.equal((await send()).status, 201);
+    assert.equal(calls, 2);
+  });
+});
