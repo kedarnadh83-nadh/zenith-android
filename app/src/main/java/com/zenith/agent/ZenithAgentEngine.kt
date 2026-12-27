@@ -20,6 +20,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -43,6 +45,7 @@ class ZenithAgentEngine(private val context: Context) {
     private val conversationMemory = ZenithConversationMemory()
     private val installedApps = ZenithInstalledAppRegistry(context)
     private val maxSteps = 12
+    private val liveCommandMutex = Mutex()
 
     /**
      * Starts one user-initiated voice session. The session remains active
@@ -920,6 +923,59 @@ class ZenithAgentEngine(private val context: Context) {
             }
             is AgentAction.Done -> true
         }
+    }
+
+
+    /**
+     * Executes one allowlisted live-session command through the same ZENITH
+     * safety, fresh-target matching and verification path used by the planner.
+     * No transport command is allowed to call AccessibilityService directly.
+     */
+    suspend fun executeLiveCommand(
+        service: ZenithAccessibilityService,
+        method: String,
+        params: JSONObject
+    ): Boolean = liveCommandMutex.withLock {
+        val beforePackage = withContext(Dispatchers.Main) {
+            service.activePackageName()
+        }
+        if (beforePackage.isBlank() ||
+            ZenithSafetyController.isProtectedPackage(beforePackage) ||
+            withContext(Dispatchers.Main) { service.isProtectedScreen() }
+        ) return@withLock false
+
+        val before = withContext(Dispatchers.Main) {
+            service.readScreenElements()
+        }
+        // Do not let a window transition between observation and mapping
+        // redirect a coordinate command into a different application.
+        if (withContext(Dispatchers.Main) { service.activePackageName() } != beforePackage ||
+            withContext(Dispatchers.Main) { service.isProtectedScreen() }
+        ) return@withLock false
+
+        val metrics = context.resources.displayMetrics
+        val action = ZenithLiveCommandMapper.map(
+            method, params, before, metrics.widthPixels, metrics.heightPixels
+        ) ?: return@withLock false
+
+        val beforeSignature = screenFingerprint(before)
+        if (withContext(Dispatchers.Main) { service.activePackageName() } != beforePackage) {
+            return@withLock false
+        }
+        if (!executeAction(service, before, action)) return@withLock false
+
+        // A remote command is never replayed. Observe once after execution and
+        // stop if the action crossed into a protected screen.
+        delay(350L)
+        val after = observeSettledScreen(service)
+        if (withContext(Dispatchers.Main) { service.isProtectedScreen() }) {
+            ZenithOverlayService.updateStatus("Paused")
+            return@withLock false
+        }
+        if (withContext(Dispatchers.Main) { service.activePackageName() } != beforePackage) {
+            return@withLock false
+        }
+        verifyAction(service, action, before, after, beforeSignature, beforePackage)
     }
 
     private suspend fun verifyAction(
