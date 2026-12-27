@@ -64,7 +64,7 @@ class ZenithScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var projectionCallback: MediaProjection.Callback? = null
-    private var lastFrameAtElapsedRealtimeMs = 0L
+    private val frameThrottle = ZenithFrameThrottle(FRAME_INTERVAL_MS)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -101,7 +101,7 @@ class ZenithScreenCaptureService : Service() {
 
     private fun startCapture(resultCode: Int, permissionData: Intent, startId: Int) {
         try {
-            lastFrameAtElapsedRealtimeMs = 0L
+            frameThrottle.reset()
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = manager.getMediaProjection(resultCode, permissionData)
                 ?: throw IllegalStateException("Android did not provide a screen projection")
@@ -159,8 +159,7 @@ class ZenithScreenCaptureService : Service() {
             // Do not spend CPU and memory encoding frames when no transport is subscribed.
             val frameListener = ZenithLiveFrameBus.listener ?: return
             val now = SystemClock.elapsedRealtime()
-            if (now - lastFrameAtElapsedRealtimeMs < FRAME_INTERVAL_MS) return
-            lastFrameAtElapsedRealtimeMs = now
+            if (!frameThrottle.shouldProcess(now)) return
 
             val plane = image.planes.firstOrNull() ?: return
             val buffer = plane.buffer
