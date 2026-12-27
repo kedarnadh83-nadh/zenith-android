@@ -93,6 +93,7 @@ class ZenithRealtimePeer(
     private val sessionStarted = CompletableDeferred<Unit>()
     private val sessionClosed = CompletableDeferred<Unit>()
     private val transcriptBuffer = LiveTranscriptBuffer()
+    private val outputTranscriptBuffer = LiveTranscriptBuffer(maxFragments = 80, maxChars = 3_000)
     private val delegationLock = Any()
     private val handledDelegationIds = LinkedHashSet<String>()
     private val delegatedCommandInProgress = AtomicBoolean(false)
@@ -131,7 +132,15 @@ class ZenithRealtimePeer(
                     if (!sessionStarted.isCompleted) sessionStarted.complete(Unit)
                     status("Live AI connected")
                 }
-                "session.output_transcript.delta" -> status("Live AI speaking")
+                "session.output_transcript.delta" -> {
+                    outputTranscriptBuffer.append(
+                        event.optString("event_id"),
+                        event.optString("delta"),
+                        event.optLong("start_ms", -1L),
+                        event.optLong("end_ms", -1L)
+                    )
+                    status("Live AI speaking")
+                }
                 "session.input_transcript.delta" -> {
                     val eventId = event.optString("event_id")
                     val delta = event.optString("delta")
@@ -199,7 +208,11 @@ class ZenithRealtimePeer(
             sendDelegationResult(delegationId, "I could not reliably capture your spoken instruction. Please repeat it.")
             return
         }
-        val accepted = ZenithOverlayService.handleLiveDelegatedCommand(instruction) { result ->
+        val recentAssistantContext = outputTranscriptBuffer.snapshotThrough(offsetMs)
+        val accepted = ZenithOverlayService.handleLiveDelegatedCommand(
+            instruction,
+            recentAssistantContext
+        ) { result ->
             delegatedCommandInProgress.set(false)
             sendDelegationResult(delegationId, result)
         }
@@ -393,6 +406,7 @@ class ZenithRealtimePeer(
 
     private fun cleanup() {
         transcriptBuffer.clear()
+        outputTranscriptBuffer.clear()
         runCatching { screenCapturer?.stopCapture() }
         screenCapturer?.dispose()
         screenCapturer = null

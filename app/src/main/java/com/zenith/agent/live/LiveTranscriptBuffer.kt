@@ -77,6 +77,21 @@ class LiveTranscriptBuffer(
         return selected.joinToString(separator = "") { it.delta }.trim()
     }
 
+    /** Snapshot recent transcript context without consuming the buffered fragments. */
+    @Synchronized
+    fun snapshotThrough(
+        offsetMs: Long,
+        maxAgeMs: Long = 30_000L,
+        maxChars: Int = 800
+    ): String {
+        if (offsetMs < 0L || maxAgeMs < 0L || maxChars <= 0) return ""
+        return fragments.asSequence()
+            .filter { it.startMs <= offsetMs && offsetMs - it.endMs <= maxAgeMs }
+            .joinToString(separator = "") { it.delta }
+            .takeLast(maxChars)
+            .trim()
+    }
+
     @Synchronized
     fun clear() {
         fragments.clear()

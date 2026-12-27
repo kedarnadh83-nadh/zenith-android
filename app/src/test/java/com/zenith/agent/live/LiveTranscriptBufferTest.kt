@@ -47,6 +47,28 @@ class LiveTranscriptBufferTest {
     }
 
     @Test
+    fun snapshotKeepsRecentAssistantContextWithoutConsumingIt() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("a", "I can see YouTube. ", 1_000, 1_800)
+        buffer.append("b", "Would you like me to open it?", 1_800, 3_000)
+        buffer.append("c", "A later statement", 5_000, 5_500)
+        assertEquals(
+            "I can see YouTube. Would you like me to open it?",
+            buffer.snapshotThrough(3_500)
+        )
+        assertEquals(3, buffer.fragmentCount())
+    }
+
+    @Test
+    fun snapshotExcludesFutureAndStaleTranscript() {
+        val buffer = LiveTranscriptBuffer()
+        buffer.append("old", "Old assistant text", 100, 500)
+        buffer.append("new", "Future text", 9_000, 9_500)
+        assertEquals("", buffer.snapshotThrough(8_000, maxAgeMs = 2_000))
+        assertEquals(2, buffer.fragmentCount())
+    }
+
+    @Test
     fun clearRemovesAllFragmentsAndDeduplicationState() {
         val buffer = LiveTranscriptBuffer()
         buffer.append("a", "First", 0, 1)

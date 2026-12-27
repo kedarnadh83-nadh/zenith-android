@@ -1235,7 +1235,11 @@ class ZenithAgentEngine(private val context: Context) {
      * local parser/planner. GPT-Live transcript text is treated as untrusted
      * user input; all existing safety checks and post-action verification remain.
      */
-    fun handleLiveDelegatedCommand(spoken: String, onComplete: (String) -> Unit): Boolean {
+    fun handleLiveDelegatedCommand(
+        spoken: String,
+        recentAssistantContext: String,
+        onComplete: (String) -> Unit
+    ): Boolean {
         if (!pausedForLiveSession || spoken.isBlank() || spoken.length > 1200) return false
         mainHandler.post {
             if (!pausedForLiveSession || taskJob?.isActive == true) {
@@ -1249,6 +1253,11 @@ class ZenithAgentEngine(private val context: Context) {
             if (normalized in setOf("stop", "stop listening", "stop zenith", "zenith stop", "quit zenith", "pause listening", "pause zenith", "cancel", "cancel task")) {
                 onComplete("Use the ZENITH Stop control to end or cancel the live session. No phone action was started.")
                 return@post
+            }
+            if (recentAssistantContext.isNotBlank()) {
+                conversationMemory.addAssistantResult(
+                    "Recent GPT-Live context: " + recentAssistantContext.take(150)
+                )
             }
             sessionActive = true
             liveTaskCallback = onComplete
