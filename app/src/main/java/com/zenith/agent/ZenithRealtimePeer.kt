@@ -79,8 +79,8 @@ class ZenithRealtimePeer(
     private val onEnded: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var displayManager: DisplayManager? = null
-    private var captureGeometry: ZenithCaptureGeometry? = null
+    @Volatile private var displayManager: DisplayManager? = null
+    @Volatile private var captureGeometry: ZenithCaptureGeometry? = null
     private val rotationRunnable = Runnable { refreshCaptureGeometry() }
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
