@@ -32,6 +32,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import com.zenith.agent.safety.ZenithSafetyController
 import com.zenith.agent.safety.ZenithRecoveryManager
+import com.zenith.agent.live.LiveElementTarget
+import com.zenith.agent.live.ZenithLiveCommandMapper
 
 class ZenithAgentEngine(private val context: Context) {
 
@@ -966,8 +968,15 @@ class ZenithAgentEngine(private val context: Context) {
                 bottom = item.bounds.bottom
             )
         }
+        val payload = LinkedHashMap<String, Any?>()
+        val payloadKeys = params.keys()
+        while (payloadKeys.hasNext()) {
+            val key = payloadKeys.next()
+            val value = params.opt(key)
+            if (value !== JSONObject.NULL) payload[key] = value
+        }
         val action = ZenithLiveCommandMapper.map(
-            method, params.toMap(), liveTargets, metrics.widthPixels, metrics.heightPixels
+            method, payload, liveTargets, metrics.widthPixels, metrics.heightPixels
         ) ?: return@withLock false
 
         val beforeSignature = screenFingerprint(before)
