@@ -50,6 +50,7 @@ class ZenithAgentEngine(private val context: Context) {
     private val installedApps = ZenithInstalledAppRegistry(context)
     private val maxSteps = 12
     private val liveCommandMutex = Mutex()
+    private var liveTaskCallback: ((String) -> Unit)? = null
 
     /**
      * Starts one user-initiated voice session. The session remains active
@@ -249,6 +250,7 @@ class ZenithAgentEngine(private val context: Context) {
             pauseListeningForExternalActivity("Choose contact")
             taskJob?.cancel()
             taskJob = scope.launch {
+                var resultStatus = "Retry"
                 try {
                     val picker = Intent(context, ZenithContactPickerActivity::class.java).apply {
                         putExtra(ZenithContactPickerActivity.EXTRA_MESSAGE, action.message)
@@ -259,10 +261,13 @@ class ZenithAgentEngine(private val context: Context) {
                     conversationMemory.addAssistantResult(
                         "Opened contact picker to choose " + action.contactName
                     )
+                    resultStatus = "Done"
                 } catch (_: Exception) {
                     withContext(Dispatchers.Main) {
                         ZenithOverlayService.updateStatus("Retry")
                     }
+                } finally {
+                    withContext(Dispatchers.Main) { completeLiveTask(resultStatus) }
                 }
             }
             return true
@@ -274,6 +279,7 @@ class ZenithAgentEngine(private val context: Context) {
             pauseListeningForExternalActivity("Review message")
             taskJob?.cancel()
             taskJob = scope.launch {
+                var resultStatus = "Retry"
                 try {
                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                         data = android.net.Uri.parse("smsto:" + action.phoneNumber)
@@ -287,6 +293,7 @@ class ZenithAgentEngine(private val context: Context) {
                         } ?: false
                     }
                     if (opened) {
+                        resultStatus = "Done"
                         conversationMemory.addAssistantResult("SMS draft opened for review")
                     } else {
                         withContext(Dispatchers.Main) {
@@ -297,6 +304,8 @@ class ZenithAgentEngine(private val context: Context) {
                     withContext(Dispatchers.Main) {
                         ZenithOverlayService.updateStatus("Retry")
                     }
+                } finally {
+                    withContext(Dispatchers.Main) { completeLiveTask(resultStatus) }
                 }
             }
             return true
@@ -364,6 +373,7 @@ class ZenithAgentEngine(private val context: Context) {
                 status = "Retry"
             } finally {
                 mainHandler.post {
+                    completeLiveTask(status)
                     if (sessionActive) {
                         conversationMemory.addAssistantResult("Task result: $status")
                         ZenithOverlayService.updateStatus(status)
@@ -549,6 +559,7 @@ class ZenithAgentEngine(private val context: Context) {
                 resumeListening = true
             } finally {
                 mainHandler.post {
+                    completeLiveTask(finalStatus)
                     if (sessionActive) {
                         conversationMemory.addAssistantResult("Task result: $finalStatus")
                         ZenithOverlayService.updateStatus(finalStatus)
@@ -1217,6 +1228,39 @@ class ZenithAgentEngine(private val context: Context) {
             recognizer = null
             ZenithOverlayService.updateStatus(status)
         }
+    }
+
+    /**
+     * Runs a transcript-backed client delegation through ZENITH's existing
+     * local parser/planner. GPT-Live transcript text is treated as untrusted
+     * user input; all existing safety checks and post-action verification remain.
+     */
+    fun handleLiveDelegatedCommand(spoken: String, onComplete: (String) -> Unit): Boolean {
+        if (!pausedForLiveSession || spoken.isBlank() || spoken.length > 1200) return false
+        mainHandler.post {
+            if (!pausedForLiveSession || taskJob?.isActive == true) {
+                onComplete("ZENITH is busy or no longer in live mode. No action was started.")
+                return@post
+            }
+            val normalized = spoken.lowercase(Locale.ROOT)
+                .replace(Regex("[^a-z0-9 ]"), " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+            if (normalized in setOf("stop", "stop listening", "stop zenith", "zenith stop", "quit zenith", "pause listening", "pause zenith", "cancel", "cancel task")) {
+                onComplete("Use the ZENITH Stop control to end or cancel the live session. No phone action was started.")
+                return@post
+            }
+            sessionActive = true
+            liveTaskCallback = onComplete
+            handleRecognizedCommand(spoken)
+        }
+        return true
+    }
+
+    private fun completeLiveTask(status: String) {
+        val callback = liveTaskCallback ?: return
+        liveTaskCallback = null
+        callback("ZENITH task status: $status. Only this verified status may be reported as completed.")
     }
 
     fun pauseForLiveSession(): Boolean {

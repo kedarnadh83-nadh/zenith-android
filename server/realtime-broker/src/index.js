@@ -24,7 +24,8 @@ const server = createBrokerServer({
       body: JSON.stringify({
         session: {
           model: "gpt-live-1.2",
-          instructions: "Be concise. Describe only what is visible in the shared screen. If text is unclear, say so. Do not claim to have performed device actions."
+          delegation: { type: "client" },
+          instructions: "You are ZENITH's live voice and screen assistant. Be concise and use the shared screen only as context. When the user asks you to perform any action on the Android phone, immediately delegate to the client so ZENITH can attempt it through its local command engine. Do not invent tool results or claim an action was completed. Wait for the client's result and report only the status it returns. If the user is only asking a question about the screen, answer conversationally without delegation. If the spoken instruction is unclear, ask the user to repeat it."
         },
         transport: { type: "webrtc", sdp }
       }),

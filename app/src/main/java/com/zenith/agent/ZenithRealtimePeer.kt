@@ -36,6 +36,8 @@ import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.UUID
+import com.zenith.agent.live.LiveTranscriptBuffer
 
 private class ZenithSdpOperation : SdpObserver {
     private val result = CompletableDeferred<SessionDescription?>()
@@ -90,6 +92,10 @@ class ZenithRealtimePeer(
     private var eventChannel: DataChannel? = null
     private val sessionStarted = CompletableDeferred<Unit>()
     private val sessionClosed = CompletableDeferred<Unit>()
+    private val transcriptBuffer = LiveTranscriptBuffer()
+    private val delegationLock = Any()
+    private val handledDelegationIds = LinkedHashSet<String>()
+    private val delegatedCommandInProgress = AtomicBoolean(false)
 
     private val peerEvents = object : ZenithPeerEvents() {
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
@@ -126,7 +132,22 @@ class ZenithRealtimePeer(
                     status("Live AI connected")
                 }
                 "session.output_transcript.delta" -> status("Live AI speaking")
-                "session.input_transcript.delta" -> status("Listening")
+                "session.input_transcript.delta" -> {
+                    val eventId = event.optString("event_id")
+                    val delta = event.optString("delta")
+                    val startMs = event.optLong("start_ms", -1L)
+                    val endMs = event.optLong("end_ms", -1L)
+                    transcriptBuffer.append(eventId, delta, startMs, endMs)
+                    status("Listening")
+                }
+                "session.delegation.created" -> {
+                    val delegation = event.optJSONObject("delegation")
+                    val delegationId = delegation?.optString("id").orEmpty()
+                    val offsetMs = event.optLong("offset_ms", -1L)
+                    if (delegation?.optString("target") == "client" && delegationId.isNotBlank() && offsetMs >= 0L) {
+                        handleClientDelegation(delegationId, offsetMs)
+                    }
+                }
                 "session.usage.updated" -> {
                     val seconds = event.optJSONObject("usage")?.optInt("seconds", -1) ?: -1
                     if (seconds >= 0) status("Live AI connected · ${seconds}s used")
@@ -138,6 +159,49 @@ class ZenithRealtimePeer(
                 "error" -> fail("Live AI reported an error")
             }
         }
+    }
+
+    private fun handleClientDelegation(delegationId: String, offsetMs: Long) {
+        synchronized(delegationLock) {
+            if (!handledDelegationIds.add(delegationId)) return
+            while (handledDelegationIds.size > 128) {
+                val oldest = handledDelegationIds.firstOrNull() ?: break
+                handledDelegationIds.remove(oldest)
+            }
+        }
+        if (!delegatedCommandInProgress.compareAndSet(false, true)) {
+            sendDelegationResult(delegationId, "ZENITH is already processing another instruction. Please wait and repeat your request.")
+            return
+        }
+        val instruction = transcriptBuffer.takeThrough(offsetMs)
+        if (instruction.isBlank()) {
+            delegatedCommandInProgress.set(false)
+            sendDelegationResult(delegationId, "I could not reliably capture your spoken instruction. Please repeat it.")
+            return
+        }
+        val accepted = ZenithOverlayService.handleLiveDelegatedCommand(instruction) { result ->
+            delegatedCommandInProgress.set(false)
+            sendDelegationResult(delegationId, result)
+        }
+        if (!accepted) {
+            delegatedCommandInProgress.set(false)
+            sendDelegationResult(delegationId, "ZENITH's phone-control service is not active. No action was started. Activate ZENITH and try again.")
+        }
+    }
+
+    private fun sendDelegationResult(delegationId: String, content: String) {
+        if (closing.get()) return
+        val channel = eventChannel ?: return
+        if (channel.state() != DataChannel.State.OPEN) return
+        val message = JSONObject().apply {
+            put("type", "session.commentary.append")
+            put("event_id", UUID.randomUUID().toString())
+            put("delegation_id", delegationId)
+            put("content", content.take(1000))
+        }
+        runCatching {
+            channel.send(DataChannel.Buffer(ByteBuffer.wrap(message.toString().toByteArray(Charsets.UTF_8)), false))
+        }.onFailure { status("Could not return the ZENITH task result") }
     }
 
     fun start() {

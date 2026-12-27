@@ -59,6 +59,10 @@ class ZenithOverlayService : Service() {
             active?.engine?.resumeVoiceAfterLiveSession()
         }
 
+        /** Route a client-delegated GPT-Live instruction into the existing agent engine. */
+        fun handleLiveDelegatedCommand(command: String, onComplete: (String) -> Unit): Boolean =
+            active?.engine?.handleLiveDelegatedCommand(command, onComplete) ?: false
+
         fun highlightBounds(rect: Rect) {
             active?.mainHandler?.post { active?.highlightView?.showRect(rect) }
         }
